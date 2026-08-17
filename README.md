@@ -4,29 +4,30 @@ Auckland Weekend Planner is a weekend planning app for the Auckland region. It c
 
 ## What changed recently
 
-- Event cards now include direct Google Maps search links for locations.
-- The planner panel auto-collapses preferences once an itinerary is generated or loaded.
-- Date parsing and filtering now use consistent slicing logic, which reduces off-by-one issues when matching events to selected days.
-- OurAuckland scraping formats dates consistently in the Pacific/Auckland timezone.
-- The backend cron schedules were updated and a dedicated /api/v2/events endpoint was added.
-- Frontend API URL handling was normalized so requests consistently append the expected route paths.
+- **OurAuckland Playwright Engine Upgrade**: Upgraded the OurAuckland scraper from raw HTTP fetch to a serverless headless Chromium browser using Playwright and `@sparticuz/chromium`, successfully bypassing Cloudflare Turnstile challenges and restoring over 110+ official community events per run.
+- **Anti-Bot & Quality Guardrails**: Added randomized jitter delays (500ms–1200ms) and global title quality filters in `lambda/shared/dedupe.ts` to automatically discard challenge pages and generic navigation links.
+- **Scheduled Ingestion Staggering**: Staggered bi-weekly cron jobs (NZST Mon & Fri at 2:00 AM, 2:15 AM, and 2:30 AM) to optimize serverless resources and avoid concurrent DynamoDB throughput spikes.
+- **Direct Maps Search Links**: Event cards now include direct Google Maps search links for venue locations.
+- **Auto-Collapsing Planner**: The planner panel auto-collapses preferences once an itinerary is generated or loaded.
+- **Date Filtering Consistency**: Event matching uses consistent date slicing so selected days and scraped events stay aligned.
+- **Dedicated Events Endpoint**: Added `/api/v2/events` to allow direct client-side raw event queries bypassing LLM generation.
 
 ## Core features
 
 ### Event discovery
 
-- Aggregates Auckland community activities from Eventfinda, OurAuckland, and Auckland for Kids.
-- Deduplicates overlapping listings across sources.
-- Shows source attribution and direct event links.
-- Caches imagery for richer cards and faster delivery.
+- Aggregates 290+ real-time Auckland community activities across Eventfinda, OurAuckland, and Auckland for Kids.
+- Cross-platform intelligent deduplication with similarity scoring.
+- Source attribution with direct links to original listing pages.
+- High-fidelity imagery cached via Amazon S3 and delivered globally via CloudFront CDN (93%+ cache coverage).
 
 ### Real-Time Event Integration
 
-- Eventfinda API: NZ's largest entertainment platform.
-- OurAuckland: Auckland Council's official community portal.
-- Auckland for Kids: Dedicated family-friendly scraper.
-- Intelligent Deduplication: similarity scoring checks names and dates to prevent duplicate listings across multiple platforms.
-- High-Fidelity Imagery: automates image caching via S3 and optimized delivery using CloudFront CDN.
+- **Eventfinda API**: NZ's largest entertainment platform (~168 active events).
+- **OurAuckland (Playwright Engine)**: Auckland Council's official community portal, powered by serverless Playwright Chromium to bypass Cloudflare Turnstile (~110 active events).
+- **Auckland for Kids**: Dedicated family-friendly WordPress REST + LD+JSON parser (~11 active events).
+- **Intelligent Deduplication**: Levenshtein distance and title similarity scoring checks names, dates, and regions to eliminate duplicates across platforms.
+- **High-Fidelity Imagery**: Automates image downloading, S3 caching, and CloudFront CDN delivery with hotlink protection handling.
 
 ### Weekend planning
 

@@ -126,7 +126,23 @@ function normalizeImageUrl(input: any, detailUrl: string): string | undefined {
   return absolutizeUrl(sanitizeImageUrl(raw), detailUrl);
 }
 
+export function isBotBlockedOrChallenge(html: string): boolean {
+  if (!html) return true;
+  const lower = html.toLowerCase();
+  return (
+    lower.includes('just a moment...') ||
+    lower.includes('cf-browser-verification') ||
+    lower.includes('attention required! | cloudflare') ||
+    lower.includes('challenge-platform') ||
+    lower.includes('403 forbidden')
+  );
+}
+
 export function extractListCandidates(html: string, baseUrl: string): ListEventCandidate[] {
+  if (isBotBlockedOrChallenge(html)) {
+    return [];
+  }
+
   const $ = cheerio.load(html);
   const seen = new Set<string>();
   const out: ListEventCandidate[] = [];
@@ -134,12 +150,26 @@ export function extractListCandidates(html: string, baseUrl: string): ListEventC
   $('a[href*="/events/"]').each((_, elem) => {
     const href = $(elem).attr('href');
     if (!href) return;
+
+    // Filter out pagination links, query string filters, or root/search links
+    if (href.includes('?') || href === '/events/' || href === '/events' || href.endsWith('/events/')) {
+      return;
+    }
+
     const detailUrl = absolutizeUrl(href, baseUrl);
     if (seen.has(detailUrl)) return;
 
     const card = $(elem).closest('article, li, .event, .search-result, .result, .card, div');
     const titleFromLink = cleanText($(elem).text());
     const titleFromCard = cleanText(card.find('h1, h2, h3, .title, .event-title').first().text());
+    const title = titleFromCard || titleFromLink || '';
+
+    // Discard generic navigation titles
+    const lowerTitle = title.toLowerCase();
+    if (!title || lowerTitle === 'events' || lowerTitle === 'search' || lowerTitle === 'next' || lowerTitle === 'previous') {
+      return;
+    }
+
     const dateSnippet = cleanText(card.find('time, .date, .event-date, .when').first().text()) || undefined;
     // Support lazy-loaded images: real URL may be in data-src rather than src.
     // Also sanitize bracket-format URLs used by Umbraco CMS: [https://...]
@@ -152,7 +182,6 @@ export function extractListCandidates(html: string, baseUrl: string): ListEventC
       undefined;
     const imageUrl = rawImgSrc ? sanitizeImageUrl(rawImgSrc) : undefined;
 
-    const title = titleFromCard || titleFromLink || 'Untitled event';
     out.push({ title, detailUrl, dateSnippet, imageUrl: imageUrl ? absolutizeUrl(imageUrl, baseUrl) : undefined });
     seen.add(detailUrl);
   });
@@ -280,15 +309,24 @@ export function extractLdJson(html: string): any | null {
 }
 
 export function parseDetailEvent(html: string, detailUrl: string): DetailEventData {
+  if (isBotBlockedOrChallenge(html)) {
+    return { title: '', startAtIso: '' };
+  }
+
   const $ = cheerio.load(html);
   const ldJson = extractLdJson(html);
 
   const metaTitle = cleanText($('meta[property="og:title"]').attr('content'));
-  const title =
+  const rawTitle =
     cleanText($('h1').first().text()) ||
     metaTitle ||
     cleanText($('title').first().text()) ||
-    'Untitled event';
+    '';
+
+  const title = cleanText(ldJson?.name || rawTitle);
+  if (!title || title.toLowerCase() === 'events' || title.toLowerCase().includes('just a moment') || title.toLowerCase().includes('cloudflare')) {
+    return { title: '', startAtIso: '' };
+  }
 
   const description = cleanText(
     $('meta[property="og:description"]').attr('content') ||
@@ -321,7 +359,7 @@ export function parseDetailEvent(html: string, detailUrl: string): DetailEventDa
   const imageUrlRaw = rawImageCandidate ? sanitizeImageUrl(rawImageCandidate) : undefined;
 
   return {
-    title: cleanText(ldJson?.name || title),
+    title,
     description: cleanText(ldJson?.description || description, 200),
     dateText,
     locationText: cleanText(ldJson?.location?.name || ldJson?.location?.address?.streetAddress || locationText),
@@ -333,7 +371,15 @@ export function parseDetailEvent(html: string, detailUrl: string): DetailEventDa
 }
 
 export function isAppropriateEvent(event: { title: string; description?: string }): boolean {
-  const text = `${event.title || ''} ${event.description || ''}`.toLowerCase();
+  const title = (event.title || '').trim();
+  if (!title || title.length < 3) return false;
+
+  const lowerTitle = title.toLowerCase();
+  if (lowerTitle === 'events' || lowerTitle.includes('just a moment') || lowerTitle.includes('attention required') || lowerTitle.includes('403 forbidden')) {
+    return false;
+  }
+
+  const text = `${lowerTitle} ${(event.description || '').toLowerCase()}`;
   return !ADULT_KEYWORDS.some((kw) => text.includes(kw));
 }
 

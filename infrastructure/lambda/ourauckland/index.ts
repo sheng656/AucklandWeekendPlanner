@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { chromium as playwright, Browser } from 'playwright-core';
 import {
   buildSurfaceFormBody,
   deriveSourceEventId,
@@ -33,7 +34,7 @@ async function uploadImageToS3(imageUrl: string, sourceEventId: string): Promise
       imageUrl,
       { 
         headers: {
-          'User-Agent': 'AucklandWeekendPlanner/1.0',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
           // Referer is required to bypass hotlink protection on ourauckland.aucklandcouncil.govt.nz
           'Referer': 'https://ourauckland.aucklandcouncil.govt.nz',
         },
@@ -42,8 +43,6 @@ async function uploadImageToS3(imageUrl: string, sourceEventId: string): Promise
       2,
     );
 
-    // Guard: if the image server returns a non-2xx (e.g. 403 hotlink protection),
-    // the response body is an HTML error page — do NOT upload it to S3.
     if (!imgResponse.ok) {
       console.warn(`Image fetch returned ${imgResponse.status} for event ${sourceEventId}, skipping upload.`);
       return '';
@@ -60,7 +59,6 @@ async function uploadImageToS3(imageUrl: string, sourceEventId: string): Promise
       ContentType: imgResponse.headers.get('content-type') || 'image/jpeg',
     }));
 
-    // Goal 2: Clear memory explicitly for GC
     (buffer as any) = null;
     (arrayBuffer as any) = null;
 
@@ -79,10 +77,8 @@ async function uploadImageToS3(imageUrl: string, sourceEventId: string): Promise
 
 export const handler = async (): Promise<{ statusCode: number; body: string }> => {
   const dryRun = process.env.INGEST_DRY_RUN === 'true';
-  const endpoint = process.env.OURAUCKLAND_SURFACE_ENDPOINT || DEFAULT_ENDPOINT;
-  const timeoutMs = Number(process.env.OURAUCKLAND_TIMEOUT_MS || '15000');
-  const listDelayMs = Number(process.env.OURAUCKLAND_LIST_DELAY_MS || '300');
-  const detailDelayMs = Number(process.env.OURAUCKLAND_DETAIL_DELAY_MS || '300');
+  const listDelayMs = Number(process.env.OURAUCKLAND_LIST_DELAY_MS || '500');
+  const detailDelayMs = Number(process.env.OURAUCKLAND_DETAIL_DELAY_MS || '800');
   const maxPages = Number(process.env.OURAUCKLAND_MAX_PAGES || '12');
   const maxDetails = Number(process.env.OURAUCKLAND_MAX_DETAILS_PER_RUN || '300');
   const tableName = process.env.TABLE_NAME;
@@ -92,7 +88,7 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
   }
 
   const { thisWeekend, nextWeekend } = computeTwoWeekendRanges();
-  console.log(`OurAuckland ingest started for range ${thisWeekend.saturday} to ${nextWeekend.sunday}`);
+  console.log(`OurAuckland Playwright ingest started for range ${thisWeekend.saturday} to ${nextWeekend.sunday}`);
 
   const allCandidates: (ReturnType<typeof extractListCandidates>[number] & { fallbackStartDate: string })[] = [];
   const pageFingerprints = new Set<string>();
@@ -101,147 +97,224 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
     end: nextWeekend.sunday
   });
 
-  const weekendRanges = [
-    { start: thisWeekend.saturday, end: thisWeekend.sunday, label: 'this weekend' },
-    { start: nextWeekend.saturday, end: nextWeekend.sunday, label: 'next weekend' }
-  ];
+  const isLocal = Boolean(!process.env.AWS_EXECUTION_ENV && !process.env.AWS_LAMBDA_FUNCTION_NAME);
+  let browser: Browser | null = null;
 
-  for (const range of weekendRanges) {
-    console.log(`Paginating for ${range.label} (${range.start} to ${range.end})...`);
-    for (let page = 1; page <= maxPages; page += 1) {
-      const body = buildSurfaceFormBody(page, range.start, range.end);
+  try {
+    console.log("Launching headless Chromium via Playwright...");
+    let chromiumArgs = ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-setuid-sandbox'];
+    let execPath: string | undefined = undefined;
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+    if (!isLocal) {
+      const chromiumModule = await import('@sparticuz/chromium');
+      const chromium = chromiumModule.default || chromiumModule;
+      chromiumArgs = [...chromium.args, '--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-setuid-sandbox'];
+      execPath = await chromium.executablePath();
+    }
 
-      let html = '';
+    browser = await playwright.launch({
+      args: chromiumArgs,
+      executablePath: execPath,
+      headless: true,
+    });
+
+    const context = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      locale: 'en-NZ',
+      timezoneId: 'Pacific/Auckland'
+    });
+
+    const page = await context.newPage();
+    console.log("Navigating to OurAuckland events root to establish session & pass Cloudflare challenge...");
+    await page.goto('https://ourauckland.aucklandcouncil.govt.nz/events/', {
+      waitUntil: 'domcontentloaded',
+      timeout: 30000,
+    });
+    // Give Turnstile / challenge scripts a few seconds to finish and set cookies
+    await page.waitForTimeout(3500);
+
+    const weekendRanges = [
+      { start: thisWeekend.saturday, end: thisWeekend.sunday, label: 'this weekend' },
+      { start: nextWeekend.saturday, end: nextWeekend.sunday, label: 'next weekend' }
+    ];
+
+    for (const range of weekendRanges) {
+      console.log(`Paginating for ${range.label} (${range.start} to ${range.end})...`);
+      for (let p = 1; p <= maxPages; p += 1) {
+        let html = '';
+        try {
+          html = await page.evaluate(async ({ pageNum, startDate, endDate }) => {
+            const body = new URLSearchParams();
+            body.set('Page', String(pageNum));
+            body.set('SearchArea', '');
+            body.set('SearchQuickDate', '');
+            body.set('SearchArg', '');
+            body.set('SearchCategory', '');
+            body.set('SearchDateFrom', startDate);
+            body.set('SearchDateTo', endDate);
+            body.set('SearchCost', '');
+
+            const res = await fetch('/umbraco/surface/EventSurface/GetSearchResults', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'text/html, */*; q=0.01'
+              },
+              body
+            });
+            return await res.text();
+          }, { pageNum: p, startDate: range.start, endDate: range.end });
+        } catch (err) {
+          console.error(`Surface search fetch failed on page ${p} for ${range.label}:`, err);
+          break;
+        }
+
+        const listCandidates = extractListCandidates(html, 'https://ourauckland.aucklandcouncil.govt.nz');
+        const fingerprint = listCandidates.map((c) => c.detailUrl).slice(0, 20).join('|');
+
+        if (!listCandidates.length) {
+          console.log(`No list candidates found on page ${p} for ${range.label}. Stop pagination.`);
+          break;
+        }
+        if (fingerprint && pageFingerprints.has(fingerprint)) {
+          console.log(`Duplicate page fingerprint on page ${p} for ${range.label}. Stop pagination.`);
+          break;
+        }
+
+        pageFingerprints.add(fingerprint);
+        allCandidates.push(...listCandidates.map((c) => ({ ...c, fallbackStartDate: range.start })));
+        console.log(`Page ${p} (${range.label}): extracted ${listCandidates.length} candidates`);
+
+        // Jitter delay between list pages
+        await sleep(listDelayMs + Math.floor(Math.random() * 400));
+      }
+    }
+
+    // Deduplicate candidates by detailUrl
+    const dedupCandidates = Array.from(new Map(allCandidates.map((c) => [c.detailUrl, c])).values()).slice(0, maxDetails);
+    console.log(`Proceeding with ${dedupCandidates.length} unique detail pages`);
+
+    let stored = 0;
+    let skippedNotWeekend = 0;
+    let skippedAdult = 0;
+    let skippedInvalid = 0;
+
+    for (const candidate of dedupCandidates) {
+      const sourceEventId = deriveSourceEventId(candidate.detailUrl);
+      const warnings: string[] = [];
+
       try {
-        const response = await fetchWithRetry(endpoint, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: {
-            accept: 'text/html, */*; q=0.01',
-            'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'x-requested-with': 'XMLHttpRequest',
-            'user-agent': 'AucklandWeekendPlanner/1.0',
-            origin: 'https://ourauckland.aucklandcouncil.govt.nz',
-            referer: 'https://ourauckland.aucklandcouncil.govt.nz/events/',
-          },
-          body,
-        });
-        html = await response.text();
-      } finally {
-        clearTimeout(timer);
+        // Fast path: if exact ID is already in DB with valid title, skip HTML detail fetch
+        const alreadyStored = existingRecords.find(
+          (r) => r.source === 'ourauckland-surface' && String(r.source_event_id) === sourceEventId && r.name && r.name !== 'Events'
+        );
+
+        let detailHtml = '';
+        if (!alreadyStored) {
+          detailHtml = await page.evaluate(async (url) => {
+            const res = await fetch(url);
+            return await res.text();
+          }, candidate.detailUrl);
+        }
+
+        const parsed = alreadyStored
+          ? {
+              title: alreadyStored.name || candidate.title,
+              description: alreadyStored.description,
+              dateText: undefined,
+              locationText: alreadyStored.location_summary,
+              costText: alreadyStored.cost_text || undefined,
+              imageUrl: alreadyStored.image_url || undefined,
+              startAtIso: alreadyStored.datetime_start,
+              endAtIso: alreadyStored.datetime_end || undefined,
+            }
+          : parseDetailEvent(detailHtml, candidate.detailUrl);
+
+        const title = parsed.title || candidate.title;
+        const description = parsed.description;
+
+        if (!title || title.toLowerCase() === 'events' || title.toLowerCase().includes('just a moment')) {
+          skippedInvalid += 1;
+          continue;
+        }
+
+        if (!isAppropriateEvent({ title, description })) {
+          skippedAdult += 1;
+          continue;
+        }
+
+        const weekendHint = evaluateWeekendFromDateText(parsed.dateText || candidate.dateSnippet);
+        if (weekendHint === false) {
+          skippedNotWeekend += 1;
+          continue;
+        }
+        if (weekendHint === undefined) {
+          warnings.push('weekend_unconfirmed_from_text');
+        }
+
+        const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00.000Z`;
+        const locationSummary = parsed.locationText || 'Unknown Location';
+        const mappedRegion = mapToMacroRegion(locationSummary);
+        const isFree = estimateIsFree(parsed.costText);
+
+        const imageUrlCandidate = parsed.imageUrl || candidate.imageUrl || '';
+        const cloudfrontUrl = !dryRun && imageUrlCandidate && !alreadyStored?.image_url
+          ? await uploadImageToS3(imageUrlCandidate, sourceEventId)
+          : (alreadyStored?.image_url || '');
+
+        if (dryRun) {
+          console.log(`DRY_RUN would persist OurAuckland event ${sourceEventId}: ${title}`);
+        }
+
+        await persistEventWithDedupe(docClient, tableName, existingRecords, {
+          source: 'ourauckland-surface',
+          sourceEventId,
+          name: title,
+          description,
+          url: candidate.detailUrl,
+          datetimeStart: eventStart,
+          datetimeEnd: parsed.endAtIso || null,
+          locationSummary,
+          mappedRegion,
+          isFree,
+          imageUrl: cloudfrontUrl || undefined,
+          sourceImageUrl: imageUrlCandidate || undefined,
+          costText: parsed.costText,
+          parseWarnings: warnings,
+          scrapedAt: new Date().toISOString(),
+        }, { dryRun });
+
+        stored += 1;
+      } catch (err) {
+        console.error(`Detail fetch/parse failed for ${candidate.detailUrl}`, err);
       }
 
-      const listCandidates = extractListCandidates(html, 'https://ourauckland.aucklandcouncil.govt.nz');
-      const fingerprint = listCandidates.map((c) => c.detailUrl).slice(0, 20).join('|');
-
-      if (!listCandidates.length) {
-        console.log(`No list candidates found on page ${page} for ${range.label}. Stop pagination.`);
-        break;
-      }
-      if (fingerprint && pageFingerprints.has(fingerprint)) {
-        console.log(`Duplicate page fingerprint on page ${page} for ${range.label}. Stop pagination.`);
-        break;
-      }
-
-      pageFingerprints.add(fingerprint);
-      allCandidates.push(...listCandidates.map((c) => ({ ...c, fallbackStartDate: range.start })));
-      console.log(`Page ${page} (${range.label}): extracted ${listCandidates.length} candidates`);
-
-      await sleep(listDelayMs);
-    }
-  }
-
-  // Deduplicate candidates by detailUrl
-  const dedupCandidates = Array.from(new Map(allCandidates.map((c) => [c.detailUrl, c])).values()).slice(0, maxDetails);
-  console.log(`Proceeding with ${dedupCandidates.length} unique detail pages`);
-
-  let stored = 0;
-  let skippedNotWeekend = 0;
-  let skippedAdult = 0;
-
-  for (const candidate of dedupCandidates) {
-    const sourceEventId = deriveSourceEventId(candidate.detailUrl);
-    const warnings: string[] = [];
-
-    try {
-      const detailResponse = await fetchWithRetry(candidate.detailUrl, {
-        method: 'GET',
-        headers: { 'user-agent': 'AucklandWeekendPlanner/1.0' },
-      });
-      const detailHtml = await detailResponse.text();
-
-      const parsed = parseDetailEvent(detailHtml, candidate.detailUrl);
-      const title = parsed.title || candidate.title;
-      const description = parsed.description;
-
-      if (!isAppropriateEvent({ title, description })) {
-        skippedAdult += 1;
-        continue;
-      }
-
-      const weekendHint = evaluateWeekendFromDateText(parsed.dateText || candidate.dateSnippet);
-      if (weekendHint === false) {
-        skippedNotWeekend += 1;
-        continue;
-      }
-      if (weekendHint === undefined) {
-        warnings.push('weekend_unconfirmed_from_text');
-      }
-
-      const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00.000Z`;
-      const locationSummary = parsed.locationText || 'Unknown Location';
-      const mappedRegion = mapToMacroRegion(locationSummary);
-      const isFree = estimateIsFree(parsed.costText);
-
-      const imageUrlCandidate = parsed.imageUrl || candidate.imageUrl || '';
-      const cloudfrontUrl = !dryRun && imageUrlCandidate ? await uploadImageToS3(imageUrlCandidate, sourceEventId) : '';
-
-      if (dryRun) {
-        console.log(`DRY_RUN would persist OurAuckland event ${sourceEventId}`);
-      }
-
-      await persistEventWithDedupe(docClient, tableName, existingRecords, {
-        source: 'ourauckland-surface',
-        sourceEventId,
-        name: title,
-        description,
-        url: candidate.detailUrl,
-        datetimeStart: eventStart,
-        datetimeEnd: parsed.endAtIso || null,
-        locationSummary,
-        mappedRegion,
-        isFree,
-        imageUrl: cloudfrontUrl || undefined,
-        sourceImageUrl: imageUrlCandidate || undefined,
-        costText: parsed.costText,
-        parseWarnings: warnings,
-        scrapedAt: new Date().toISOString(),
-      }, { dryRun });
-
-      stored += 1;
-    } catch (err) {
-      console.error(`Detail fetch/parse failed for ${candidate.detailUrl}`, err);
+      // Jitter delay between detail requests
+      await sleep(detailDelayMs + Math.floor(Math.random() * 500));
     }
 
-    await sleep(detailDelayMs);
+    const summary = {
+      startDate: thisWeekend.saturday,
+      endDate: nextWeekend.sunday,
+      discoveredCandidates: allCandidates.length,
+      processedDetails: dedupCandidates.length,
+      stored,
+      skippedNotWeekend,
+      skippedAdult,
+      skippedInvalid,
+    };
+
+    console.log('OurAuckland Playwright ingest finished successfully', summary);
+    return {
+      statusCode: 200,
+      body: JSON.stringify(summary),
+    };
+  } finally {
+    if (browser) {
+      console.log("Closing Playwright browser...");
+      await browser.close().catch(() => {});
+    }
   }
-
-  const summary = {
-    startDate: thisWeekend.saturday,
-    endDate: nextWeekend.sunday,
-    discoveredCandidates: allCandidates.length,
-    processedDetails: dedupCandidates.length,
-    stored,
-    skippedNotWeekend,
-    skippedAdult,
-  };
-
-  console.log('OurAuckland ingest finished', summary);
-  return {
-    statusCode: 200,
-    body: JSON.stringify(summary),
-  };
 };

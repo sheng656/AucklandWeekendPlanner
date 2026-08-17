@@ -83,7 +83,11 @@ export class InfrastructureStack extends cdk.Stack {
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_22_X,
       timeout: cdk.Duration.minutes(15),
-      memorySize: 512,
+      memorySize: 1536,
+      bundling: {
+        nodeModules: ['@sparticuz/chromium', 'playwright-core'],
+        externalModules: ['@aws-sdk/*'],
+      },
       environment: {
         TABLE_NAME: dataTable.tableName,
         IMAGE_BUCKET_NAME: imageBucket.bucketName,
@@ -91,7 +95,7 @@ export class InfrastructureStack extends cdk.Stack {
         OURAUCKLAND_SURFACE_ENDPOINT: 'https://ourauckland.aucklandcouncil.govt.nz/umbraco/surface/EventSurface/GetSearchResults',
         OURAUCKLAND_TIMEOUT_MS: '15000',
         OURAUCKLAND_LIST_DELAY_MS: '500',
-        OURAUCKLAND_DETAIL_DELAY_MS: '1500',
+        OURAUCKLAND_DETAIL_DELAY_MS: '800',
         OURAUCKLAND_MAX_PAGES: '12',
         OURAUCKLAND_MAX_DETAILS_PER_RUN: '300',
       },

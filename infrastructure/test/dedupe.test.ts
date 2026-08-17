@@ -173,4 +173,15 @@ describe('shared dedupe policy', () => {
     });
     expect(records[0].canonicalSource).toBe('ourauckland-surface');
   });
+
+  test('isAppropriateEvent filters out invalid and Cloudflare titles', () => {
+    const { isAppropriateEvent } = require('../lambda/shared/dedupe');
+    expect(isAppropriateEvent({ name: 'Events' })).toBe(false);
+    expect(isAppropriateEvent({ name: 'Just a moment...' })).toBe(false);
+    expect(isAppropriateEvent({ name: '403 Forbidden' })).toBe(false);
+    expect(isAppropriateEvent({ name: 'Attention Required! | Cloudflare' })).toBe(false);
+    expect(isAppropriateEvent({ name: 'Untitled event' })).toBe(false);
+    expect(isAppropriateEvent({ name: 'ab' })).toBe(false);
+    expect(isAppropriateEvent({ name: 'Live Jazz at the Park' })).toBe(true);
+  });
 });

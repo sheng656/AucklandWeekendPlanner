@@ -5,6 +5,7 @@ import {
   parseDetailEvent,
   extractLdJson,
   mapToMacroRegion,
+  isBotBlockedOrChallenge,
 } from '../lambda/ourauckland/scraper';
 import { computeUpcomingWeekendRange } from '../lambda/shared/utils';
 
@@ -233,5 +234,32 @@ describe('ourauckland scraper specific improvements', () => {
     `;
     const result = parseDetailEvent(html, 'http://test.com');
     expect(result.locationText).toBe('Takapuna Library');
+  });
+
+  test('extractListCandidates ignores pagination links and generic navigation', () => {
+    const html = `
+      <div>
+        <a href="/events/?searchDateFrom=2026-08-22&page=2">Events</a>
+        <a href="/events/">Events</a>
+        <a href="/events/2026/08/real-art-exhibition/">Real Art Exhibition</a>
+      </div>
+    `;
+    const candidates = extractListCandidates(html, 'https://ourauckland.aucklandcouncil.govt.nz');
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].detailUrl).toContain('/events/2026/08/real-art-exhibition/');
+    expect(candidates[0].title).toBe('Real Art Exhibition');
+  });
+
+  test('isBotBlockedOrChallenge detects Cloudflare challenge pages', () => {
+    expect(isBotBlockedOrChallenge('<html><head><title>Just a moment...</title></head></html>')).toBe(true);
+    expect(isBotBlockedOrChallenge('<html><body><div class="cf-browser-verification"></div></body></html>')).toBe(true);
+    expect(isBotBlockedOrChallenge('<html><body><h1>Real Event</h1></body></html>')).toBe(false);
+  });
+
+  test('parseDetailEvent drops Cloudflare challenge pages', () => {
+    const cfHtml = '<html><head><title>Just a moment...</title></head><body><h1>Just a moment...</h1></body></html>';
+    const result = parseDetailEvent(cfHtml, 'https://ourauckland.aucklandcouncil.govt.nz/events/2026/08/test/');
+    expect(result.title).toBe('');
+    expect(result.startAtIso).toBe('');
   });
 });

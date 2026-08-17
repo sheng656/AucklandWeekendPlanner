@@ -27,8 +27,29 @@ export const ADULT_KEYWORDS = [
   'exotic dance', 'gentleman', 'lingerie', 'erotic'
 ];
 
+export const INVALID_TITLES = [
+  'events',
+  'just a moment...',
+  'just a moment',
+  'attention required',
+  'attention required! | cloudflare',
+  '403 forbidden',
+  '404 not found',
+  'untitled event',
+  'access denied',
+  'cloudflare'
+];
+
 export function isAppropriateEvent(event: { name: string; description?: string }): boolean {
-  const text = `${event.name || ''} ${event.description || ''}`.toLowerCase();
+  const name = (event.name || '').trim();
+  if (!name || name.length < 3) return false;
+
+  const lowerName = name.toLowerCase();
+  if (INVALID_TITLES.some(inv => lowerName === inv || lowerName.startsWith(inv))) {
+    return false;
+  }
+
+  const text = `${lowerName} ${(event.description || '').toLowerCase()}`;
   return !ADULT_KEYWORDS.some(kw => text.includes(kw));
 }
 
