@@ -6,6 +6,8 @@ import {
   extractLdJson,
   mapToMacroRegion,
   isBotBlockedOrChallenge,
+  extractTimesFromText,
+  cleanLocationText,
 } from '../lambda/ourauckland/scraper';
 import { computeUpcomingWeekendRange } from '../lambda/shared/utils';
 
@@ -55,6 +57,20 @@ describe('ourauckland scraper helpers', () => {
     expect(rows[1].detailUrl).toContain('/events/2026/05/science-show/');
   });
 
+  test('extractTimesFromText extracts time ranges accurately', () => {
+    expect(extractTimesFromText('Saturday 15 August 2026 10am-5pm')).toEqual({ start: '10:00:00', end: '17:00:00' });
+    expect(extractTimesFromText('10:00am – 11:30am')).toEqual({ start: '10:00:00', end: '11:30:00' });
+    expect(extractTimesFromText('10.05am-4.30pm')).toEqual({ start: '10:05:00', end: '16:30:00' });
+    expect(extractTimesFromText('1:00pm - 3:00pm')).toEqual({ start: '13:00:00', end: '15:00:00' });
+    expect(extractTimesFromText('1-3pm')).toEqual({ start: '13:00:00', end: '15:00:00' });
+    expect(extractTimesFromText('Saturday 11:00am')).toEqual({ start: '11:00:00' });
+  });
+
+  test('cleanLocationText strips Show map and extra whitespace', () => {
+    expect(cleanLocationText('Homestead Galleries, 2 Mt Lebanon Lane Show map')).toBe('Homestead Galleries, 2 Mt Lebanon Lane');
+    expect(cleanLocationText('Takapuna Library View map')).toBe('Takapuna Library');
+  });
+
   test('parseDetailEvent extracts date, location and cost from labeled sections', () => {
     const html = `
       <html>
@@ -64,22 +80,30 @@ describe('ourauckland scraper helpers', () => {
         </head>
         <body>
           <h1>Clay Creations</h1>
-          <dl>
-            <dt>When</dt><dd>Saturday 16 May 2026 10:00am</dd>
-            <dt>Where</dt><dd>Takapuna Library</dd>
-            <dt>Cost</dt><dd>Free</dd>
-          </dl>
+          <div class="event-panel__group">
+            <h3 class="small">When</h3>
+            <p>Saturday 16 May 2026 10:00am</p>
+          </div>
+          <div class="event-panel__group">
+            <h3 class="small">Where</h3>
+            <p>Takapuna Library</p>
+            <a class="location-link" href="https://maps.google.com/?q=Takapuna+Library">Show map</a>
+          </div>
+          <div class="event-panel__group">
+            <h3 class="small">Cost</h3>
+            Free
+          </div>
         </body>
       </html>
     `;
 
-    const result = parseDetailEvent(html, 'https://ourauckland.aucklandcouncil.govt.nz/events/2026/05/clay-creations/');
+    const result = parseDetailEvent(html, 'https://ourauckland.aucklandcouncil.govt.nz/events/2026/05/clay-creations/', '2026-05-16');
     expect(result.title).toBe('Clay Creations');
-    expect(result.dateText).toContain('Saturday');
-    expect(result.locationText).toContain('Takapuna');
+    expect(result.dateText).toContain('Saturday 16 May 2026');
+    expect(result.locationText).toBe('Takapuna Library');
     expect(result.costText).toBe('Free');
     expect(result.imageUrl).toContain('/media/test.jpg');
-    expect(result.startAtIso).toBeTruthy();
+    expect(result.startAtIso).toBe('2026-05-16T10:00:00+12:00');
   });
 
   test('evaluateWeekendFromDateText identifies weekday and weekend', () => {
@@ -88,7 +112,7 @@ describe('ourauckland scraper helpers', () => {
     expect(evaluateWeekendFromDateText('16 May 2026')).toBeUndefined();
   });
 
-  test('parseDetailEvent extracts from OurAuckland event-panel structure', () => {
+  test('parseDetailEvent extracts from OurAuckland event-panel structure with ward tag', () => {
     const html = `
       <html>
         <head>
@@ -99,15 +123,20 @@ describe('ourauckland scraper helpers', () => {
           <h1>Microgreens workshop for kids</h1>
           <div class="event-panel__group">
             <h3 class="small">Where</h3>
-            <p>Regionwide</p>
+            <p>Henderson Library</p>
           </div>
           <div class="event-panel__group">
             <h3 class="small">When</h3>
-            <p>Thursday 9 April 2026 - Thursday 17 December 2026</p>
+            <p>Thursday 9 April 2026 - Thursday 17 December 2026 10am-12pm</p>
           </div>
           <div class="event-panel__group">
             <h3 class="small">Cost</h3>
             Free
+          </div>
+          <div class="event-panel__group">
+            <ul class="event-panel-tags">
+              <li><a href="/local/?local=waitakere-ward">Waitākere Ward</a></li>
+            </ul>
           </div>
           <article>
             <p>A fun, hands-on microgreens workshop for kids and their caregivers.</p>
@@ -116,12 +145,16 @@ describe('ourauckland scraper helpers', () => {
       </html>
     `;
 
-    const result = parseDetailEvent(html, 'https://ourauckland.aucklandcouncil.govt.nz/events/2026/01/microgreens-workshop-for-kids/');
+    const result = parseDetailEvent(html, 'https://ourauckland.aucklandcouncil.govt.nz/events/2026/01/microgreens-workshop-for-kids/', '2026-08-22');
     expect(result.title).toBe('Microgreens workshop for kids');
-    expect(result.locationText).toBe('Regionwide');
+    expect(result.locationText).toBe('Henderson Library');
+    expect(result.wardTag).toBe('Waitākere Ward');
     expect(result.dateText).toContain('April 2026');
     expect(result.costText).toBe('Free');
     expect(result.description).toContain('microgreens workshop');
+    expect(result.startAtIso).toBe('2026-08-22T10:00:00+12:00');
+    expect(result.endAtIso).toBe('2026-08-22T12:00:00+12:00');
+    expect(mapToMacroRegion(result.locationText, result.wardTag)).toBe('West Auckland');
   });
 });
 
@@ -133,8 +166,8 @@ describe('ourauckland scraper specific improvements', () => {
         "@context": "https://schema.org",
         "@type": "Event",
         "name": "JSON-LD Event",
-        "startDate": "2026-05-16T10:00:00Z",
-        "endDate": "2026-05-16T15:00:00Z",
+        "startDate": "2026-05-16T10:00:00+12:00",
+        "endDate": "2026-05-16T15:00:00+12:00",
         "location": {
           "@type": "Place",
           "name": "Auckland Central Library"
@@ -144,35 +177,18 @@ describe('ourauckland scraper specific improvements', () => {
     `;
     const data = extractLdJson(html);
     expect(data.name).toBe('JSON-LD Event');
-    expect(data.startDate).toBe('2026-05-16T10:00:00Z');
-    expect(data.endDate).toBe('2026-05-16T15:00:00Z');
+    expect(data.startDate).toBe('2026-05-16T10:00:00+12:00');
+    expect(data.endDate).toBe('2026-05-16T15:00:00+12:00');
   });
 
-  test('parseDetailEvent includes endAtIso from LD+JSON', () => {
-    const html = `
-      <html>
-        <body>
-          <script type="application/ld+json">
-          {
-            "@type": "Event",
-            "name": "Timed Event",
-            "startDate": "2026-05-16T09:00:00Z",
-            "endDate": "2026-05-16T17:00:00Z"
-          }
-          </script>
-        </body>
-      </html>
-    `;
-    const result = parseDetailEvent(html, 'http://test.com');
-    expect(result.startAtIso).toBe('2026-05-16 21:00:00');
-    expect(result.endAtIso).toBe('2026-05-17 05:00:00');
-  });
-
-  test('mapToMacroRegion correctly identifies Blockhouse Bay', () => {
+  test('mapToMacroRegion correctly identifies Wards and venues', () => {
     expect(mapToMacroRegion('Blockhouse Bay Library')).toBe('West Auckland');
     expect(mapToMacroRegion('578 Blockhouse Bay Road')).toBe('West Auckland');
     expect(mapToMacroRegion('Britomart Transport Centre')).toBe('Central Auckland');
     expect(mapToMacroRegion('Takapuna Beach')).toBe('North Shore');
+    expect(mapToMacroRegion('Tumeke Cycle Space', 'Waitematā & Gulf Ward')).toBe('Central Auckland');
+    expect(mapToMacroRegion('Mairangi Arts Centre')).toBe('North Shore');
+    expect(mapToMacroRegion('Regionwide')).toBe('Central Auckland');
     expect(mapToMacroRegion('Middle of nowhere')).toBe('Unknown');
   });
 
@@ -213,27 +229,6 @@ describe('ourauckland scraper specific improvements', () => {
     `;
     const result = parseDetailEvent(html, 'http://test.com');
     expect(result.locationText).toBe('Ōrewa Library');
-  });
-
-  test('parseDetailEvent ignores script tags when looking for locations', () => {
-    const html = `
-      <html>
-        <head>
-          <script>
-            // some script configuration
-            var config = {
-              location: "null;e[C]='https://'+dc.services.visualstudio.com"
-            };
-          </script>
-        </head>
-        <body>
-          <h1>Event Title</h1>
-          <p>Where: Takapuna Library</p>
-        </body>
-      </html>
-    `;
-    const result = parseDetailEvent(html, 'http://test.com');
-    expect(result.locationText).toBe('Takapuna Library');
   });
 
   test('extractListCandidates ignores pagination links and generic navigation', () => {

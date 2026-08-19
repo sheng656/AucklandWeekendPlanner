@@ -51,8 +51,7 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
   }
 
   // 2. Normal Card State (with faded background image)
-  // 2. Normal Card State (with faded background image)
-  const imageUrl = eventData?.image_url;
+  const imageUrl = eventData?.image_url || (eventData as any)?.source_image_url;
 
   const sourceLabel = getSourceLabel(eventData?.source);
   const sourceColor = getSourceColor(eventData?.source);
@@ -73,6 +72,14 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
             alt=""
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              const srcFallback = (eventData as any)?.source_image_url;
+              if (srcFallback && e.currentTarget.src !== srcFallback) {
+                e.currentTarget.src = srcFallback;
+              } else {
+                e.currentTarget.style.display = 'none';
+              }
+            }}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
           

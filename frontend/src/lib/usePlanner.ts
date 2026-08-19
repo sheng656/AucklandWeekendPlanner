@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { trackGenerateItinerary } from "./gtag";
-import { computeTwoWeekendOptions } from "./dateUtils";
+import { computeTwoWeekendOptions, formatEventDateTime } from "./dateUtils";
 import type { Audience, Budget, SelectedDate, Region, DayPlan, EventData, WeatherForecast, WeatherData } from "../types";
 
 const normalizeItineraryDates = (days: DayPlan[]): DayPlan[] => {
@@ -254,27 +254,22 @@ export function usePlanner() {
   };
 
   // Returns a human-readable time string for the activity's time field.
-  // Uses the event's actual start time when available; falls back to the slot period
-  // (e.g. "Morning") for events that only have a date with no meaningful hour (00:00).
   const getActivityTime = (event: EventData, slotPeriod: string): string => {
     if (!event.datetime_start) return slotPeriod;
-    const d = new Date(event.datetime_start);
-    if (d.getHours() === 0 && d.getMinutes() === 0) return slotPeriod;
-    return d.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit", hour12: true });
+    const parsed = formatEventDateTime(event.datetime_start);
+    if (!parsed.hasTime || !parsed.timeStr) return slotPeriod;
+    return parsed.timeStr;
   };
 
   // Helper to parse event starting time and match day + slot
   const parseEventSlot = (event: EventData, currentItinerary: DayPlan[]) => {
     if (!event.datetime_start) return null;
-    // Use getLocalDateStr to avoid UTC vs local timezone mismatch from slice(0,10)
-    const dateStr = getLocalDateStr(event.datetime_start);
-    const dayIdx = currentItinerary.findIndex((d) => d.date === dateStr);
+    const parsed = formatEventDateTime(event.datetime_start);
+    const dayIdx = currentItinerary.findIndex((d) => d.date === parsed.dateStr);
     if (dayIdx === -1) return null;
 
-    // getHours() returns local time, so this is correct for slot bucketing
-    const hour = new Date(event.datetime_start).getHours();
-    // Events at exactly midnight (00:00) have no meaningful time — don't auto-place
-    if (hour === 0 && new Date(event.datetime_start).getMinutes() === 0) return null;
+    if (!parsed.hasTime || parsed.hour === undefined) return null;
+    const hour = parsed.hour;
 
     let slotIdx = -1;
     if (hour >= 5 && hour < 12) slotIdx = 0; // Morning
@@ -473,9 +468,12 @@ export function usePlanner() {
   const handleAddNewDay = (event: EventData) => {
     if (!event.datetime_start) return;
 
-    const dateStr = getLocalDateStr(event.datetime_start);
-    const d = new Date(event.datetime_start);
-    const dayName = d.toLocaleDateString("en-NZ", { weekday: "long" });
+    const parsed = formatEventDateTime(event.datetime_start);
+    const dateStr = parsed.dateStr;
+    const d = new Date(event.datetime_start.replace(/\s+/, "T"));
+    const dayName = !isNaN(d.getTime())
+      ? d.toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "long" })
+      : "Weekend Day";
 
     const baseItinerary = ensureItinerary();
 

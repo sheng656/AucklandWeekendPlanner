@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import type { EventData, Region } from "../types";
+import { formatEventDateTime } from "./dateUtils";
 
 const ITEMS_PER_PAGE_MOBILE = 6;
 const ITEMS_PER_PAGE_DESKTOP = 12;
@@ -129,7 +130,7 @@ export function useEvents(): UseEventsReturn {
 
       // Date filter (empty means match all)
       if (filters.dates.length > 0 && e.datetime_start) {
-        const eventDateStr = e.datetime_start.slice(0, 10);
+        const eventDateStr = formatEventDateTime(e.datetime_start).dateStr;
         if (!filters.dates.includes(eventDateStr)) {
           return false;
         }
@@ -141,7 +142,8 @@ export function useEvents(): UseEventsReturn {
 
       // Time of day filter (based on datetime_start hour)
       if (filters.times.length > 0 && e.datetime_start) {
-        const hour = new Date(e.datetime_start).getHours();
+        const parsed = formatEventDateTime(e.datetime_start);
+        const hour = parsed.hour ?? 10;
         let matchesTime = false;
         for (const t of filters.times) {
           if (t === "Morning" && hour >= 5 && hour < 12) matchesTime = true;

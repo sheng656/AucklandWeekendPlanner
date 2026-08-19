@@ -50,6 +50,7 @@ export interface EventData {
   location_summary: string;
   is_free: boolean;
   image_url: string;
+  source_image_url?: string;
   source?: string;
   mapped_region?: string;
 }

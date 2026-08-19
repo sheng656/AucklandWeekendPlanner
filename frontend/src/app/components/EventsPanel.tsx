@@ -5,6 +5,7 @@ import { Search, Calendar, MapPin, DollarSign, Clock, Share2, Tag, ChevronDown, 
 import type { EventData, Region, SelectedDate, DayPlan } from "../../types";
 import { regionOptions } from "../../lib/constants";
 import { getSourceShortLabel, getSourceColor, getSourceHoverColor } from "../../lib/sourceUtils";
+import { formatEventDateTime } from "../../lib/dateUtils";
 
 interface EventsPanelProps {
   // useEvents hook outputs
@@ -326,12 +327,20 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                 >
                   {/* Event Media */}
                   <div className="h-24 w-full relative overflow-hidden rounded-t-xl bg-gradient-to-br from-blue-500/10 to-purple-500/10 flex items-center justify-center">
-                    {event.image_url ? (
+                    {(event.image_url || event.source_image_url) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={event.image_url}
+                        src={event.image_url || event.source_image_url}
                         alt={event.name}
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        onError={(e) => {
+                          if (event.source_image_url && e.currentTarget.src !== event.source_image_url) {
+                            e.currentTarget.src = event.source_image_url;
+                          } else {
+                            e.currentTarget.style.display = 'none';
+                          }
+                        }}
                       />
                     ) : (
                       <Tag className="text-blue-500/30" size={24} />
@@ -366,16 +375,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                           <div className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400">
                             <Clock size={11} className="text-blue-500 flex-shrink-0" />
                             <span className="truncate">
-                              {(() => {
-                                const d = new Date(event.datetime_start);
-                                const hasTime = !(d.getHours() === 0 && d.getMinutes() === 0);
-                                return d.toLocaleString("en-NZ", {
-                                  weekday: "short",
-                                  day: "numeric",
-                                  month: "short",
-                                  ...(hasTime ? { hour: "numeric", minute: "2-digit", hour12: true } : {})
-                                });
-                              })()}
+                              {formatEventDateTime(event.datetime_start).formatted}
                             </span>
                           </div>
                         )}
@@ -384,14 +384,14 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                             <MapPin size={11} className="text-red-500 flex-shrink-0" />
                             <a
                               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                                event.location_summary + ", Auckland, NZ"
+                                event.location_summary.replace(/\b(show|view)\s+map\b/gi, '').trim() + ", Auckland, NZ"
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="truncate hover:text-blue-500 hover:underline transition-colors cursor-pointer"
                               title="Search on Google Maps"
                             >
-                              {event.location_summary}
+                              {event.location_summary.replace(/\b(show|view)\s+map\b/gi, '').trim()}
                             </a>
                           </div>
                         )}

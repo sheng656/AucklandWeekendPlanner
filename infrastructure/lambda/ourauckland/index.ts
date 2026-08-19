@@ -9,6 +9,7 @@ import {
   evaluateWeekendFromDateText,
   extractListCandidates,
   isAppropriateEvent,
+  isBotBlockedOrChallenge,
   mapToMacroRegion,
   parseDetailEvent,
 } from './scraper';
@@ -18,8 +19,6 @@ import { sleep, fetchWithRetry, computeTwoWeekendRanges } from '../shared/utils'
 const ddbClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(ddbClient);
 const s3Client = new S3Client({});
-
-const DEFAULT_ENDPOINT = 'https://ourauckland.aucklandcouncil.govt.nz/umbraco/surface/EventSurface/GetSearchResults';
 
 async function uploadImageToS3(imageUrl: string, sourceEventId: string): Promise<string> {
   const bucket = process.env.IMAGE_BUCKET_NAME;
@@ -206,31 +205,67 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
       const warnings: string[] = [];
 
       try {
-        // Fast path: if exact ID is already in DB with valid title, skip HTML detail fetch
+        // Check if exact ID is already in DB with valid data
         const alreadyStored = existingRecords.find(
           (r) => r.source === 'ourauckland-surface' && String(r.source_event_id) === sourceEventId && r.name && r.name !== 'Events'
         );
 
+        const isAlreadyStoredComplete = Boolean(
+          alreadyStored &&
+          alreadyStored.name &&
+          alreadyStored.name !== 'Events' &&
+          alreadyStored.image_url &&
+          alreadyStored.location_summary &&
+          alreadyStored.location_summary !== 'Unknown Location' &&
+          !alreadyStored.location_summary.includes('Show map') &&
+          alreadyStored.mapped_region &&
+          alreadyStored.mapped_region !== 'Unknown' &&
+          alreadyStored.datetime_start &&
+          !alreadyStored.datetime_start.endsWith('T00:00:00.000Z')
+        );
+
         let detailHtml = '';
-        if (!alreadyStored) {
-          detailHtml = await page.evaluate(async (url) => {
-            const res = await fetch(url);
-            return await res.text();
-          }, candidate.detailUrl);
+        if (!isAlreadyStoredComplete) {
+          try {
+            detailHtml = await page.evaluate(async (url) => {
+              try {
+                const res = await fetch(url, {
+                  headers: {
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                  }
+                });
+                return await res.text();
+              } catch {
+                return '';
+              }
+            }, candidate.detailUrl);
+          } catch {
+            detailHtml = '';
+          }
+
+          if (!detailHtml || isBotBlockedOrChallenge(detailHtml)) {
+            try {
+              await page.goto(candidate.detailUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+              detailHtml = await page.content();
+            } catch (navErr) {
+              console.warn(`Navigation fallback failed for ${candidate.detailUrl}:`, navErr);
+            }
+          }
         }
 
-        const parsed = alreadyStored
+        const parsed = isAlreadyStoredComplete && alreadyStored
           ? {
               title: alreadyStored.name || candidate.title,
               description: alreadyStored.description,
               dateText: undefined,
               locationText: alreadyStored.location_summary,
+              wardTag: undefined,
               costText: alreadyStored.cost_text || undefined,
               imageUrl: alreadyStored.image_url || undefined,
               startAtIso: alreadyStored.datetime_start,
               endAtIso: alreadyStored.datetime_end || undefined,
             }
-          : parseDetailEvent(detailHtml, candidate.detailUrl);
+          : parseDetailEvent(detailHtml, candidate.detailUrl, candidate.fallbackStartDate);
 
         const title = parsed.title || candidate.title;
         const description = parsed.description;
@@ -254,9 +289,9 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
           warnings.push('weekend_unconfirmed_from_text');
         }
 
-        const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00.000Z`;
-        const locationSummary = parsed.locationText || 'Unknown Location';
-        const mappedRegion = mapToMacroRegion(locationSummary);
+        const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00+12:00`;
+        const locationSummary = parsed.locationText || 'Auckland';
+        const mappedRegion = mapToMacroRegion(locationSummary, parsed.wardTag);
         const isFree = estimateIsFree(parsed.costText);
 
         const imageUrlCandidate = parsed.imageUrl || candidate.imageUrl || '';

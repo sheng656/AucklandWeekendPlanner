@@ -1,48 +1,6 @@
 import * as cheerio from 'cheerio';
-import { WeekendRange, cleanText as sharedCleanText } from '../shared/utils';
+import { cleanText as sharedCleanText } from '../shared/utils';
 import { mapToMacroRegion as sharedMapToMacroRegion } from '../shared/regions';
-
-// Helper to ensure dates are clean YYYY-MM-DD HH:mm:ss in Pacific/Auckland timezone
-function formatToCleanDateTime(isoString: string): string {
-  try {
-    // Decode any potential HTML entities that might have leaked into the ISO string
-    const decoded = isoString.replace(/&#x2B;/g, '+');
-    const date = new Date(decoded);
-    if (isNaN(date.getTime())) return decoded;
-    
-    // Format using Pacific/Auckland timezone to prevent UTC server offset issues
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Pacific/Auckland',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    });
-    
-    const parts = formatter.formatToParts(date);
-    const partMap: Record<string, string> = {};
-    for (const part of parts) {
-      partMap[part.type] = part.value;
-    }
-    
-    let hour = partMap.hour || '00';
-    if (hour === '24') hour = '00';
-    
-    const Y = partMap.year;
-    const M = partMap.month;
-    const D = partMap.day;
-    const h = hour;
-    const m = partMap.minute || '00';
-    const s = partMap.second || '00';
-    
-    return `${Y}-${M}-${D} ${h}:${m}:${s}`;
-  } catch {
-    return isoString;
-  }
-}
 
 export interface ListEventCandidate {
   title: string;
@@ -56,6 +14,7 @@ export interface DetailEventData {
   description?: string;
   dateText?: string;
   locationText?: string;
+  wardTag?: string;
   costText?: string;
   imageUrl?: string;
   startAtIso?: string;
@@ -70,7 +29,6 @@ const ADULT_KEYWORDS = [
   'adults only', 'adult only', 'male revue', 'female revue',
   'exotic dance', 'gentleman', 'lingerie', 'erotic'
 ];
-
 
 export function buildSurfaceFormBody(page: number, startDate: string, endDate: string): URLSearchParams {
   const body = new URLSearchParams();
@@ -115,7 +73,6 @@ function normalizeImageUrl(input: any, detailUrl: string): string | undefined {
   if (typeof input === 'string') {
     raw = input;
   } else if (Array.isArray(input) && input.length > 0) {
-    // If it's an array, take the first element
     const first = input[0];
     raw = typeof first === 'string' ? first : first?.url;
   } else if (typeof input === 'object') {
@@ -171,8 +128,8 @@ export function extractListCandidates(html: string, baseUrl: string): ListEventC
     }
 
     const dateSnippet = cleanText(card.find('time, .date, .event-date, .when').first().text()) || undefined;
-    // Support lazy-loaded images: real URL may be in data-src rather than src.
-    // Also sanitize bracket-format URLs used by Umbraco CMS: [https://...]
+    
+    // Support lazy-loaded images & srcset
     const imgEl = card.find('img').first();
     const rawImgSrc =
       imgEl.attr('src') ||
@@ -189,31 +146,40 @@ export function extractListCandidates(html: string, baseUrl: string): ListEventC
   return out;
 }
 
+// Cleans "Show map", "View map", icons and whitespace from location text
+export function cleanLocationText(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = cleanText(raw)
+    .replace(/\b(show|view)\s+map\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || undefined;
+}
+
 function getByLabeledBlock($: cheerio.CheerioAPI, labels: string[]): string | undefined {
   const lowered = labels.map((l) => l.toLowerCase());
 
   // OurAuckland pattern: <div class="event-panel__group"><h3 class="small">Where</h3><p>Location</p></div>
-  // Look for h3.small with matching label, then get text from next p or direct text content
   const h3Small = $('h3.small').filter((_, el) => {
     const text = cleanText($(el).text()).toLowerCase().replace(/:$/, '');
     return lowered.includes(text);
   }).first();
 
   if (h3Small.length) {
-    // OurAuckland specific: everything inside the parent div except the h3
     const panelGroup = h3Small.parent();
     if (panelGroup.hasClass('event-panel__group')) {
       const clone = panelGroup.clone();
-      clone.find('h3').remove();
+      clone.find('h3, .location-link, a, svg').remove();
       return cleanText(clone.text());
     }
 
-    // Try to get from next <p> tag
     const nextP = h3Small.next('p');
     if (nextP.length) {
-      return cleanText(nextP.text());
+      const pClone = nextP.clone();
+      pClone.find('.location-link, a, svg').remove();
+      return cleanText(pClone.text());
     }
-    // Try to get from direct text in parent after h3
+
     const directParent = h3Small.parent();
     const allText = cleanText(directParent.text());
     const labelText = cleanText(h3Small.text());
@@ -242,35 +208,117 @@ function getByLabeledBlock($: cheerio.CheerioAPI, labels: string[]): string | un
     if (inline && !lowered.includes(inline.toLowerCase())) return inline;
   }
 
-  // Fallback: regex search in body text. We clone the root and remove script/style tags
-  // to prevent matching Javascript/CSS code patterns (e.g. location:null) instead of event details.
-  const regex = new RegExp(`(?:${lowered.join('|')})\\s*:\\s*([^\\n\\r]+)`, 'i');
-  const cleanClone = $.root().clone();
-  cleanClone.find('script, style').remove();
-  const bodyText = cleanText(cleanClone.text());
-  const match = bodyText.match(regex);
-  if (match?.[1]) return cleanText(match[1]);
-
   return undefined;
 }
 
-export function parseDateTextToIso(dateText?: string): string | undefined {
-  if (!dateText) return undefined;
+function parseTimeComponent(t: string): { hour: number; minute: number } | undefined {
+  const match = t.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/i);
+  if (!match) return undefined;
+  let h = parseInt(match[1], 10);
+  const m = match[2] ? parseInt(match[2], 10) : 0;
+  const mer = match[3] ? match[3].toLowerCase() : undefined;
+  if (mer === 'pm' && h < 12) h += 12;
+  if (mer === 'am' && h === 12) h = 0;
+  if (h >= 0 && h < 24 && m >= 0 && m < 60) {
+    return { hour: h, minute: m };
+  }
+  return undefined;
+}
 
-  const normalized = cleanText(dateText)
-    .replace(/\b(when|date|time)\b:?/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+export function extractTimesFromText(text?: string): { start?: string; end?: string } {
+  if (!text) return {};
+  const normalized = text.replace(/\s+/g, ' ');
 
-  const parsed = Date.parse(normalized);
-  if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  // Range format: "10am-5pm", "10:00am – 11:30am", "10.05am-4.30pm", "1pm - 3pm", "10am - 12pm"
+  const rangeMatch = normalized.match(/(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:-|–|to)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm))/i);
+  if (rangeMatch) {
+    let startComp = parseTimeComponent(rangeMatch[1]);
+    let endComp = parseTimeComponent(rangeMatch[2]);
+    if (startComp && endComp && !rangeMatch[1].toLowerCase().includes('am') && !rangeMatch[1].toLowerCase().includes('pm')) {
+      const endMer = rangeMatch[2].toLowerCase().includes('pm') ? 'pm' : 'am';
+      if (endMer === 'pm' && startComp.hour < 12 && startComp.hour < endComp.hour) {
+        startComp.hour += 12;
+      }
+    }
+    const startStr = startComp ? `${String(startComp.hour).padStart(2, '0')}:${String(startComp.minute).padStart(2, '0')}:00` : undefined;
+    const endStr = endComp ? `${String(endComp.hour).padStart(2, '0')}:${String(endComp.minute).padStart(2, '0')}:00` : undefined;
+    return { start: startStr, end: endStr };
+  }
 
-  const dmyMatch = normalized.match(/(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})/);
-  if (!dmyMatch) return undefined;
+  // Single time: "10am", "10:30am", "11:00am", "14:00"
+  const singleMatch = normalized.match(/\b(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm))\b/i);
+  if (singleMatch) {
+    const comp = parseTimeComponent(singleMatch[1]);
+    if (comp) {
+      return { start: `${String(comp.hour).padStart(2, '0')}:${String(comp.minute).padStart(2, '0')}:00` };
+    }
+  }
 
-  const fallback = Date.parse(`${dmyMatch[1]} ${dmyMatch[2]} ${dmyMatch[3]} 12:00:00 GMT+12`);
-  if (Number.isNaN(fallback)) return undefined;
-  return new Date(fallback).toISOString();
+  return {};
+}
+
+// Convert any Date/ISO or time string into ISO 8601 string in Auckland timezone
+export function formatToAucklandIso(dateStr: string, timeStr?: string): string {
+  try {
+    const decoded = dateStr.replace(/&#x2B;/g, '+');
+    if (decoded.includes('T') && !timeStr) {
+      const d = new Date(decoded);
+      if (!isNaN(d.getTime())) {
+        const formatter = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Pacific/Auckland',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        });
+        const parts = formatter.formatToParts(d);
+        const map: Record<string, string> = {};
+        parts.forEach(p => map[p.type] = p.value);
+        let h = map.hour || '00';
+        if (h === '24') h = '00';
+        return `${map.year}-${map.month}-${map.day}T${h}:${map.minute || '00'}:${map.second || '00'}+12:00`;
+      }
+    }
+
+    const ymdMatch = decoded.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymdMatch) {
+      const time = timeStr || '00:00:00';
+      return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}T${time}+12:00`;
+    }
+
+    return decoded;
+  } catch {
+    return dateStr;
+  }
+}
+
+export function parseDateTextToIso(dateText?: string, targetDate?: string): string | undefined {
+  if (!dateText && !targetDate) return undefined;
+  const times = extractTimesFromText(dateText);
+
+  let resolvedDate = targetDate;
+  if (!resolvedDate && dateText) {
+    const dmyMatch = dateText.match(/(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})/);
+    if (dmyMatch) {
+      const parsed = Date.parse(`${dmyMatch[1]} ${dmyMatch[2]} ${dmyMatch[3]} 12:00:00 GMT+12`);
+      if (!isNaN(parsed)) {
+        const d = new Date(parsed);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        resolvedDate = `${y}-${m}-${day}`;
+      }
+    }
+  }
+
+  if (resolvedDate) {
+    return formatToAucklandIso(resolvedDate, times.start);
+  }
+
+  return undefined;
 }
 
 export function evaluateWeekendFromDateText(dateText?: string): boolean | undefined {
@@ -299,8 +347,7 @@ export function extractLdJson(html: string): any | null {
         return false; // break loop
       }
       return true;
-    } catch (e) {
-      // ignore parse errors
+    } catch {
       return true;
     }
   });
@@ -308,7 +355,7 @@ export function extractLdJson(html: string): any | null {
   return data;
 }
 
-export function parseDetailEvent(html: string, detailUrl: string): DetailEventData {
+export function parseDetailEvent(html: string, detailUrl: string, targetDate?: string): DetailEventData {
   if (isBotBlockedOrChallenge(html)) {
     return { title: '', startAtIso: '' };
   }
@@ -316,6 +363,7 @@ export function parseDetailEvent(html: string, detailUrl: string): DetailEventDa
   const $ = cheerio.load(html);
   const ldJson = extractLdJson(html);
 
+  // 1. Title
   const metaTitle = cleanText($('meta[property="og:title"]').attr('content'));
   const rawTitle =
     cleanText($('h1').first().text()) ||
@@ -328,45 +376,97 @@ export function parseDetailEvent(html: string, detailUrl: string): DetailEventDa
     return { title: '', startAtIso: '' };
   }
 
+  // 2. Description
   const description = cleanText(
     $('meta[property="og:description"]').attr('content') ||
     $('article p').first().text() ||
     $('.content p').first().text()
   ) || undefined;
 
+  // 3. Date / Time Text
   const dateText =
     getByLabeledBlock($, ['when', 'date', 'time']) ||
     cleanText($('time').first().text()) ||
     undefined;
 
-  const locationText =
-    getByLabeledBlock($, ['where', 'location', 'venue', 'address']) ||
-    undefined;
+  // 4. Location & Council Ward Tag
+  const rawWhereText = getByLabeledBlock($, ['where', 'location', 'venue', 'address']);
+  let cleanWhere = cleanLocationText(rawWhereText);
 
+  // Google Maps link query parameter (if available)
+  const mapsLink = $('a[href*="maps.google.com/?q="], a[href*="google.com/maps"]').attr('href');
+  let gmapsQuery: string | undefined = undefined;
+  if (mapsLink) {
+    try {
+      const u = new URL(mapsLink);
+      gmapsQuery = decodeURIComponent(u.searchParams.get('q') || '').trim();
+    } catch {}
+  }
+
+  const locationText = cleanLocationText(ldJson?.location?.name || ldJson?.location?.address?.streetAddress || cleanWhere || gmapsQuery);
+
+  // Extract Council Ward / Local Board tag
+  const wardTag = $('.event-panel-tags a[href*="local="], .event-panel-tags a').filter((_, el) => {
+    const t = $(el).text().toLowerCase();
+    return t.includes('ward') || t.includes('local board');
+  }).first().text().trim() || undefined;
+
+  // 5. Cost Text
   const costText =
     getByLabeledBlock($, ['cost', 'price', 'entry', 'admission']) ||
     undefined;
 
+  // 6. Image Candidate
   const rawImageCandidate =
     $('meta[property="og:image"]').attr('content') ||
-    // OurAuckland uses Umbraco CMS (not WordPress), so img.wp-post-image never matches.
-    // Check Umbraco/OurAuckland common image container selectors instead.
+    $('.c-event-header img, .article-header img, .hero img, .event-image img, .feature-image img, .article-image img').first().attr('src') ||
     $('figure img').first().attr('src') ||
-    $('.event-image img, .hero img, .feature-image img, .article-image img').first().attr('src') ||
     $('article img').first().attr('src') ||
     undefined;
-  // Sanitize Umbraco bracket-format URLs before absolutizing
   const imageUrlRaw = rawImageCandidate ? sanitizeImageUrl(rawImageCandidate) : undefined;
+
+  // 7. Resolve Start & End Date Time
+  const times = extractTimesFromText(dateText);
+  let resolvedStartDate = targetDate;
+  if (!resolvedStartDate && dateText) {
+    const dmyMatch = dateText.match(/(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})/);
+    if (dmyMatch) {
+      const parsed = Date.parse(`${dmyMatch[1]} ${dmyMatch[2]} ${dmyMatch[3]} 12:00:00 GMT+12`);
+      if (!isNaN(parsed)) {
+        const d = new Date(parsed);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        resolvedStartDate = `${y}-${m}-${day}`;
+      }
+    }
+  }
+
+  let startAtIso: string | undefined = undefined;
+  let endAtIso: string | undefined = undefined;
+
+  if (ldJson?.startDate && !targetDate) {
+    startAtIso = formatToAucklandIso(ldJson.startDate);
+    if (ldJson?.endDate) {
+      endAtIso = formatToAucklandIso(ldJson.endDate);
+    }
+  } else if (resolvedStartDate) {
+    startAtIso = formatToAucklandIso(resolvedStartDate, times.start);
+    if (times.end) {
+      endAtIso = formatToAucklandIso(resolvedStartDate, times.end);
+    }
+  }
 
   return {
     title,
     description: cleanText(ldJson?.description || description, 200),
     dateText,
-    locationText: cleanText(ldJson?.location?.name || ldJson?.location?.address?.streetAddress || locationText),
+    locationText,
+    wardTag,
     costText: cleanText(costText),
     imageUrl: normalizeImageUrl(ldJson?.image, detailUrl) || (imageUrlRaw ? absolutizeUrl(imageUrlRaw, detailUrl) : undefined),
-    startAtIso: formatToCleanDateTime(ldJson?.startDate || parseDateTextToIso(dateText) || ''),
-    endAtIso: ldJson?.endDate ? formatToCleanDateTime(ldJson?.endDate) : undefined,
+    startAtIso: startAtIso || (targetDate ? `${targetDate}T00:00:00+12:00` : ''),
+    endAtIso,
   };
 }
 
@@ -383,8 +483,8 @@ export function isAppropriateEvent(event: { title: string; description?: string 
   return !ADULT_KEYWORDS.some((kw) => text.includes(kw));
 }
 
-export function mapToMacroRegion(locationSummary?: string): string {
-  return sharedMapToMacroRegion(locationSummary);
+export function mapToMacroRegion(locationSummary?: string, wardTag?: string): string {
+  return sharedMapToMacroRegion(locationSummary, wardTag);
 }
 
 export function deriveSourceEventId(detailUrl: string): string {

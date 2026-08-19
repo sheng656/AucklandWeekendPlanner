@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import { X, Calendar, Clock, CalendarPlus } from "lucide-react";
 import type { DayPlan, EventData } from "../../types";
+import { formatEventDateTime } from "../../lib/dateUtils";
 
 interface AddToTimelineDropdownProps {
   event: EventData;
@@ -33,22 +34,10 @@ export default function AddToTimelineDropdown({
   }, [onClose]);
 
   // Determine if the event's date is already in the itinerary
-  const eventDateStr = event.datetime_start
-    ? (() => {
-        const d = new Date(event.datetime_start);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      })()
-    : null;
-
+  const parsed = formatEventDateTime(event.datetime_start);
+  const eventDateStr = parsed.dateStr || null;
   const isNewDay = !!eventDateStr && !itinerary.some((day) => day.date === eventDateStr);
-
-  const eventDayLabel = event.datetime_start
-    ? new Date(event.datetime_start).toLocaleDateString("en-NZ", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      })
-    : null;
+  const eventDayLabel = parsed.formatted || null;
 
   const periods = ["Morning", "Lunch", "Afternoon", "Evening"];
 
