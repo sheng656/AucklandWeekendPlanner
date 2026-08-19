@@ -7,6 +7,8 @@ export const REGION_MAPPING: Record<string, string[]> = {
     "herne bay", "sylvia park", "sandringham", "balmoral", "avondale", "meadowbank", 
     "glendowie", "kohimarama", "orakei", "panmure", "mt wellington", "mount wellington",
     "mt roskill", "mount roskill", "silo park", "auckland museum", "artspace",
+    "aotea centre", "aotea square", "kiri te kanawa", "asb waterfront", "waterfront theatre",
+    "western springs", "coyle park", "auckland zoo", "zoo", "tumeke cycle", "st andrews presbyterian",
     "waitemata", "waitematā", "albert-eden", "puketapapa", "puketāpapa", "maungakiekie",
     "auckland art gallery", "toi o tamaki", "toi o tāmaki", "maritime museum", "auckland domain", "richmond rd"
   ],
@@ -16,18 +18,21 @@ export const REGION_MAPPING: Record<string, string[]> = {
     "beach haven", "sunnynook", "rothesay", "orewa", "ōrewa", "whangaparaoa", "whangaparāoa", "silverdale", 
     "mairangi bay", "mairangi", "campbells bay", "torbay", "hillcrest", "northcross",
     "warkworth", "matakana", "snells beach", "wellsford", "stanley point",
+    "bruce mason", "bruce mason centre", "aicken reserve", "deep creek", "waiake", "mairangi arts",
     "kaipatiki", "kaipātiki", "upper harbour", "rodney", "hibiscus"
   ],
   "West Auckland": [
     "west auckland", "henderson", "titirangi", "new lynn", "massey", "te atatu", "te atatū", 
     "hobsonville", "kumeu", "kumeū", "piha", "glen eden", "kelston", "huapai", "muriwai",
     "swanson", "ranui", "rānui", "waitakere", "waitākere", "blockhouse bay", "whenuapai", "te henga",
-    "helensville", "parakai", "riverhead", "taupaki", "whau", "corban estate", "te uru"
+    "helensville", "parakai", "riverhead", "taupaki", "whau", "corban estate", "te uru",
+    "waimauku", "ecomatters"
   ],
   "South Auckland": [
     "south auckland", "manukau", "papatoetoe", "papatoetōe", "mangere", "māngere", "manurewa", "papakura", 
     "pukekohe", "otahuhu", "ōtāhuhu", "takanini", "tākanini", "karaka", "weymouth", "wiri", "franklin",
-    "drury", "mangere bridge", "māngere bridge", "otara", "ōtara", "waiuku", "pokeno", "pōkeno", "tuakau", "clarks beach"
+    "drury", "mangere bridge", "māngere bridge", "otara", "ōtara", "waiuku", "pokeno", "pōkeno", "tuakau", "clarks beach",
+    "sir edmund hillary", "papakura library", "botanic gardens", "auckland botanic", "totara park", "tōtara park"
   ],
   "East Auckland": [
     "east auckland", "howick", "pakuranga", "botany", "flat bush", "half moon bay", 

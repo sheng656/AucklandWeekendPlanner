@@ -61,7 +61,8 @@ export async function handleEventsRequest(
       datetime_end: e.datetime_end || '',
       location_summary: e.location_summary || '',
       is_free: Boolean(e.is_free),
-      image_url: e.image_url || '',
+      image_url: e.image_url || e.source_image_url || '',
+      source_image_url: e.source_image_url || '',
       source: e.source || (e.seenInSources && e.seenInSources[0]) || 'eventfinda',
       mapped_region: e.mapped_region || 'Unknown',
     }));
