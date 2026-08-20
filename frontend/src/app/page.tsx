@@ -62,7 +62,7 @@ export default function Home() {
       <motion.header
         initial={{ y: -40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="flex justify-between items-center glass-panel m-3 md:mx-6 p-3 md:p-4 shrink-0 sticky top-3 z-30"
+        className="flex justify-between items-center glass-panel m-2 md:mx-6 p-2.5 md:p-4 shrink-0 sticky top-2 z-30"
       >
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-md shrink-0">
@@ -78,8 +78,8 @@ export default function Home() {
         </div>
       </motion.header>
 
-      {/* ===== DESKTOP LAYOUT (3 columns) ===== */}
-      <div className="hidden lg:grid grid-cols-[400px_1fr_350px] gap-6 px-6 pb-6 flex-1 min-h-0">
+      {/* ===== DESKTOP LAYOUT (3 columns with elastic width) ===== */}
+      <div className="hidden lg:grid grid-cols-[minmax(320px,380px)_1fr_minmax(280px,340px)] xl:grid-cols-[400px_1fr_350px] gap-6 px-6 pb-6 flex-1 min-h-0">
         {/* Left Column: Itinerary / Config */}
         <div className="h-[calc(100vh-100px)] sticky top-[92px]">
           <TimelinePanel plannerState={planner} />
@@ -105,20 +105,20 @@ export default function Home() {
       </div>
 
       {/* ===== MOBILE LAYOUT (Tab panels) ===== */}
-      <div className="lg:hidden flex-1 flex flex-col min-h-0 px-3 pb-3">
+      <div className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-2.5">
         <div className="flex-1 min-h-0">
           {/* Panel 1: Events */}
-          <div className={activeTab === "events" ? "block h-[calc(100vh-160px)]" : "hidden"}>
+          <div className={activeTab === "events" ? "block h-[calc(100vh-135px)]" : "hidden"}>
             <EventsPanel eventsState={events} plannerState={planner} />
           </div>
 
           {/* Panel 2: Planner */}
-          <div className={activeTab === "planner" ? "block h-[calc(100vh-160px)]" : "hidden"}>
+          <div className={activeTab === "planner" ? "block h-[calc(100vh-135px)]" : "hidden"}>
             <TimelinePanel plannerState={planner} />
           </div>
 
           {/* Panel 3: Chat */}
-          <div className={activeTab === "chat" ? "block h-[calc(100vh-160px)]" : "hidden"}>
+          <div className={activeTab === "chat" ? "block h-[calc(100vh-135px)]" : "hidden"}>
             <ChatAssistant
               itinerary={itinerary}
               selectedDates={selectedDates.map((d) => d.date)}
@@ -132,34 +132,44 @@ export default function Home() {
         </div>
 
         {/* Floating Mobile Tab Bar */}
-        <nav className="fixed bottom-4 left-4 right-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl">
+        <nav className="fixed bottom-3 left-3 right-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl">
           <button
             onClick={() => setActiveTab("events")}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl text-[10px] font-bold cursor-pointer transition-all duration-300 ${
+            className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "events"
                 ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
                 : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
             }`}
           >
+            {planner.swappingSlot && (
+              <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-blue-500 animate-ping" />
+            )}
             <Calendar size={18} className={`transition-all duration-300 ${activeTab === "events" ? "scale-110" : ""}`} />
             <span>Events</span>
           </button>
 
           <button
             onClick={() => setActiveTab("planner")}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl text-[10px] font-bold cursor-pointer transition-all duration-300 ${
+            className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "planner"
                 ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
                 : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
             }`}
           >
+            {itinerary && (
+              <span className="absolute top-1 right-2.5 min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
+                {itinerary.reduce((total: number, day: any) =>
+                  total + day.timeSlots.reduce((sTot: number, s: any) =>
+                    sTot + s.activities.filter((a: any) => !a.isEmptyPlaceholder).length, 0), 0)}
+              </span>
+            )}
             <CheckSquare size={18} className={`transition-all duration-300 ${activeTab === "planner" ? "scale-110" : ""}`} />
             <span>Planner</span>
           </button>
 
           <button
             onClick={() => setActiveTab("chat")}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl text-[10px] font-bold cursor-pointer transition-all duration-300 ${
+            className={`flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "chat"
                 ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
                 : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"

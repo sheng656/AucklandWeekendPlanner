@@ -45,11 +45,11 @@ export default function PreferencePanel({
       <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-blue-400 via-cyan-400 to-blue-600" />
 
       <div className="mb-2 md:mb-5 mt-0.5">
-        <h2 className="text-base md:text-xl font-bold flex items-center gap-2 text-zinc-800">
+        <h2 className="text-base md:text-xl font-bold flex items-center gap-2 text-zinc-800 dark:text-white">
           <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-blue-500" />
           Design Your Perfect Weekend
         </h2>
-        <p className="text-[11px] md:text-sm text-zinc-500 mt-0.5">
+        <p className="text-[11px] md:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
           Set your preferences and let AI craft a personalized itinerary
           with real events.
         </p>
@@ -58,10 +58,10 @@ export default function PreferencePanel({
       <div className="grid grid-cols-1 gap-3 mb-4 preference-grid">
         {/* Who */}
         <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-3 md:p-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 mb-2 md:mb-2.5">
+          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 dark:text-zinc-300 mb-2 md:mb-2.5">
             <Users className="w-4 h-4 text-blue-500" /> Who&apos;s going?
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
             {audienceOptions.map((o) => (
               <button
                 key={o}
@@ -76,10 +76,10 @@ export default function PreferencePanel({
 
         {/* Budget */}
         <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-3 md:p-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 mb-2 md:mb-2.5">
+          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 dark:text-zinc-300 mb-2 md:mb-2.5">
             <Wallet className="w-4 h-4 text-blue-500" /> Budget Level
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
             {budgetOptions.map((o) => (
               <button
                 key={o}
@@ -94,7 +94,7 @@ export default function PreferencePanel({
 
         {/* When — with weather hints */}
         <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-3 md:p-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 mb-2">
+          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-zinc-600 dark:text-zinc-300 mb-2">
             <CalendarDays className="w-4 h-4 text-blue-500" /> When?
           </div>
           <div className="space-y-3">

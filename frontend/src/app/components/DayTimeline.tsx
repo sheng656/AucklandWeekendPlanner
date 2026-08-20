@@ -122,23 +122,40 @@ export default function DayTimeline({
 
             {/* Activity cards */}
             <div className="timeline-activities">
-              {slot.activities.map((activity, actIdx) => {
-                const eventData = findEventData(activity.eventId);
-                const isSwapping = swappingSlot?.dayIdx === dayIndex
-                  && swappingSlot?.slotIdx === slotIdx
-                  && swappingSlot?.actIdx === actIdx;
+              {slot.activities.length === 0 ? (
+                <TimelineCard
+                  activity={{
+                    title: `Add ${slot.period} Activity`,
+                    time: slot.period,
+                    cost: "",
+                    description: "Click to choose an event for this time slot.",
+                    location: "",
+                    eventId: null,
+                    isEmptyPlaceholder: true,
+                  }}
+                  isSwapping={swappingSlot?.dayIdx === dayIndex && swappingSlot?.slotIdx === slotIdx}
+                  onSwapClick={() => onSwapClick(dayIndex, slotIdx, 0)}
+                  onRemoveClick={() => {}}
+                />
+              ) : (
+                slot.activities.map((activity, actIdx) => {
+                  const eventData = findEventData(activity.eventId);
+                  const isSwapping = swappingSlot?.dayIdx === dayIndex
+                    && swappingSlot?.slotIdx === slotIdx
+                    && swappingSlot?.actIdx === actIdx;
 
-                return (
-                  <TimelineCard
-                    key={actIdx}
-                    activity={activity}
-                    eventData={eventData}
-                    isSwapping={isSwapping}
-                    onSwapClick={() => onSwapClick(dayIndex, slotIdx, actIdx)}
-                    onRemoveClick={() => onRemoveClick(dayIndex, slotIdx, actIdx)}
-                  />
-                );
-              })}
+                  return (
+                    <TimelineCard
+                      key={actIdx}
+                      activity={activity}
+                      eventData={eventData}
+                      isSwapping={isSwapping}
+                      onSwapClick={() => onSwapClick(dayIndex, slotIdx, actIdx)}
+                      onRemoveClick={() => onRemoveClick(dayIndex, slotIdx, actIdx)}
+                    />
+                  );
+                })
+              )}
             </div>
           </div>
         ))}

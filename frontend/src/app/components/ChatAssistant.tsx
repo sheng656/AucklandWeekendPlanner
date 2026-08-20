@@ -287,21 +287,37 @@ export default function ChatAssistant({
           {/* Messages */}
           <div className="chat-messages">
             {messages.length === 0 && (
-              <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-4">
-                <Sparkles size={24} className="mx-auto mb-2 text-blue-400" />
-                <p className="font-semibold mb-1 text-gray-800 dark:text-white text-xs">AI Copilot</p>
+              <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mx-auto mb-2 shadow-md shadow-blue-500/20">
+                  <Sparkles size={20} className="text-white" />
+                </div>
+                <p className="font-bold mb-1 text-gray-800 dark:text-white text-xs">AI Itinerary Copilot</p>
                 <p className="text-[11px] text-gray-500 dark:text-gray-400 px-2 mb-3">
-                  Ask me to modify your itinerary!
+                  Ask me to dynamically modify your weekend plans!
                 </p>
-                <div className="flex flex-wrap gap-1.5 justify-center px-2">
+
+                {/* Feature Highlight Card */}
+                <div className="mx-2 mb-3 p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/30 text-left text-[11px] text-blue-900 dark:text-blue-300 space-y-1">
+                  <div className="font-semibold text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                    ⚡ AI Capabilities:
+                  </div>
+                  <div className="text-gray-600 dark:text-gray-400">
+                    • Add, replace, or remove activities
+                  </div>
+                  <div className="text-gray-600 dark:text-gray-400">
+                    • Find local restaurants & weekend events
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 justify-center px-1">
                   <button onClick={() => handleChipClick("Add a morning outdoor activity")} className="chat-empty-state-chip">
                     🏞️ Outdoor morning
                   </button>
                   <button onClick={() => handleChipClick("Suggest a popular lunch spot")} className="chat-empty-state-chip">
                     🍽️ Lunch spot
                   </button>
-                  <button onClick={() => handleChipClick("Remove evening activities")} className="chat-empty-state-chip">
-                    🗑️ Clear evening
+                  <button onClick={() => handleChipClick("Find free activities for afternoon")} className="chat-empty-state-chip">
+                    🎟️ Free events
                   </button>
                 </div>
               </div>

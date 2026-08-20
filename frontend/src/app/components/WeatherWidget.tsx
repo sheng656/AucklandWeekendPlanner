@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Cloud, Droplets, Wind, ChevronDown, CalendarDays, Eye, EyeOff } from "lucide-react";
+import { Cloud, Droplets, Wind, ChevronDown, CalendarDays, Eye, EyeOff, X } from "lucide-react";
 
 import type { WeatherData, WeatherForecast } from "../../types";
 
@@ -120,21 +120,30 @@ export default function WeatherWidget({ weather, error }: WeatherWidgetProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 400, damping: 25 }}
-            className="weather-forecast-panel"
+            className="weather-forecast-panel max-h-[80vh] overflow-y-auto custom-scrollbar"
             style={{ right: 0 }}
           >
             {/* Header */}
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-zinc-100 dark:border-zinc-800/80">
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-zinc-100 dark:border-zinc-800/80">
               <div className="text-xs font-extrabold text-zinc-600 dark:text-zinc-300 uppercase tracking-widest flex items-center gap-1.5">
                 <CalendarDays className="w-3.5 h-3.5 text-blue-500" />
                 Weather Forecast
               </div>
-              <span className="text-[10px] text-zinc-400 font-semibold md:hidden">
-                {showAllDaysMobile ? "14-Day View" : "Weekend Focus"}
-              </span>
-              <span className="text-[10px] text-zinc-400 font-semibold hidden md:inline">
-                Auckland (14 Days)
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-zinc-400 font-semibold md:hidden">
+                  {showAllDaysMobile ? "14-Day View" : "Weekend Focus"}
+                </span>
+                <span className="text-[10px] text-zinc-400 font-semibold hidden md:inline">
+                  Auckland (14 Days)
+                </span>
+                <button
+                  onClick={() => setExpanded(false)}
+                  className="p-1 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                  aria-label="Close forecast"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* ================= DESKTOP VIEW: 2-Row Grid (7 Columns × 2 Rows) ================= */}
