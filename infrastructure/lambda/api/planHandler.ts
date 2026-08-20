@@ -219,12 +219,15 @@ export async function handlePlanRequest(
 
     console.log(`Pool breakdown: ${kidsEventsPool.length} Kids events, ${otherEventsPool.length} others`);
 
-    // Select up to 120 events for LLM context
+    // Scale events context by trip length — keeps prompt manageable for flash-lite on multi-day trips
+    const numDays = Array.isArray(selectedDates) && selectedDates.length > 0 ? selectedDates.length : 2;
+    const maxKidsEvents = numDays <= 2 ? 50 : 40;
+    const maxTotalEvents = numDays <= 2 ? 120 : 80;
     const contextEvents = [
-      ...kidsEventsPool.slice(0, 50),
-      ...otherEventsPool.slice(0, 120 - Math.min(50, kidsEventsPool.length))
+      ...kidsEventsPool.slice(0, maxKidsEvents),
+      ...otherEventsPool.slice(0, maxTotalEvents - Math.min(maxKidsEvents, kidsEventsPool.length))
     ];
-    console.log(`LLM context size: ${contextEvents.length} events`);
+    console.log(`LLM context size: ${contextEvents.length} events (${numDays}-day trip, max=${maxTotalEvents})`);
 
     // Filter by selected dates
     const selectedDateSet = new Set(
@@ -364,80 +367,24 @@ IMPORTANT INSTRUCTIONS:
 5. Ensure activities have reasonable time ranges that don't overlap too much
 6. Make meal recommendations practical and location-aware
 
-OUTPUT FORMAT - You MUST respond with ONLY a valid JSON object (no markdown, no code fences, no extra text). The JSON structure must be:
+OUTPUT FORMAT - Respond with ONLY valid JSON (no markdown, no code fences, no extra text):
 {
   "days": [
     {
       "dayName": "${humanDates[0]?.split(' ')[0] || 'Saturday'}",
       "date": "${humanDates[0] || 'Saturday May 24'}",
       "timeSlots": [
-        {
-          "period": "Morning",
-          "activities": [
-            {
-              "title": "Dragon Boat Festival",
-              "time": "10:00 AM – 12:00 PM",
-              "cost": "Free",
-              "description": "Celebrate the Dragon Boat Festival with traditional cultural workshops",
-              "location": "Epsom Community Centre, Epsom",
-              "eventId": "883357"
-            }
-          ]
-        },
-        {
-          "period": "Lunch",
-          "activities": [
-            {
-              "title": "Casual Lunch Break",
-              "time": "12:30 PM – 1:30 PM",
-              "cost": "$15-25",
-              "description": "Enjoy a relaxed meal at a nearby cafe",
-              "location": "Central Auckland",
-              "eventId": null
-            }
-          ]
-        },
-        {
-          "period": "Afternoon",
-          "activities": [
-            {
-              "title": "Social Cohesion in Aotearoa New Zealand 2025",
-              "time": "1:30 PM – 3:00 PM",
-              "cost": "Free",
-              "description": "Social Cohesion in Aotearoa New Zealand 2025: Iwi/Māori, and the burning question of Māori/Pākehā relations",
-              "location": "Mairangi Bay, CBD, Auckland",
-              "eventId": "883358"
-            },
-            {
-              "title": "Another Activity",
-              "time": "3:30 PM – 5:00 PM",
-              "cost": "$20",
-              "description": "...",
-              "location": "...",
-              "eventId": "883359"
-            }
-          ]
-        },
-        {
-          "period": "Evening",
-          "activities": [
-            {
-              "title": "Dinner",
-              "time": "6:00 PM – 7:30 PM",
-              "cost": "$30-50",
-              "description": "...",
-              "location": "...",
-              "eventId": null
-            }
-          ]
-        }
+        { "period": "Morning",   "activities": [{ "title": "Event Name",  "time": "10:00 AM – 12:00 PM", "cost": "Free",   "description": "Brief detail", "location": "Venue, Suburb",      "eventId": "883357" }] },
+        { "period": "Lunch",     "activities": [{ "title": "Cafe/Restaurant", "time": "12:30 PM – 1:30 PM",  "cost": "$15-25", "description": "Cuisine & why", "location": "Nearby to morning", "eventId": null }] },
+        { "period": "Afternoon", "activities": [{ "title": "Activity",    "time": "2:00 PM – 4:30 PM",  "cost": "$20",    "description": "Brief detail", "location": "Venue, Suburb",      "eventId": "883358" }] },
+        { "period": "Evening",   "activities": [{ "title": "Dinner",       "time": "6:00 PM – 8:00 PM",  "cost": "$30-50", "description": "Brief detail", "location": "Restaurant name",    "eventId": null }] }
       ],
       "estimatedTotal": "$65-85"
     }
   ]
 }
 
-Each day should have 4-6 activities across Morning, Lunch, Afternoon, and Evening time slots. REMEMBER: Always use eventId from the provided events list whenever possible to show images. Ensure cost estimates are realistic for Auckland, New Zealand.`;
+Each day: 4-6 activities across Morning, Lunch, Afternoon, Evening slots. Always set eventId from the event list above when using a listed event. Cost estimates must be realistic for Auckland, NZ.`;
 
     // Load Gemini API key
     const geminiApiKey = await loadGeminiApiKey();
@@ -445,15 +392,17 @@ Each day should have 4-6 activities across Morning, Lunch, Afternoon, and Evenin
     // Initialize LLM fallback chain
     const llmChain = new LLMFallbackChain(geminiApiKey);
 
-    // Call LLM with fallback
+    // Scale max output tokens by trip length: more days need more JSON output
+    const maxOutputTokens = datesToPlan.length === 1 ? 1500 : datesToPlan.length === 2 ? 2000 : 3000;
     const startTime = Date.now();
     const llmResult = await llmChain.invoke({
       prompt,
       temperature: 0.7,
-      maxTokens: 2500,
+      maxTokens: maxOutputTokens,
       responseFormat: 'json'
     });
     const latencyMs = Date.now() - startTime;
+
 
     console.log(`LLM Response - Provider: ${llmResult.provider}, Model: ${llmResult.model}, Fallback Count: ${llmResult.fallbackCount}`);
 

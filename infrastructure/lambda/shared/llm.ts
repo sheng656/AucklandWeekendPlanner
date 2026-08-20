@@ -56,7 +56,8 @@ class GoogleAIStudioProvider {
 
   async invoke(
     model: string,
-    options: LLMInvokeOptions
+    options: LLMInvokeOptions,
+    timeoutMs: number = 15000
   ): Promise<{ content: string; inputTokens: number; outputTokens: number }> {
     const startTime = Date.now();
     
@@ -85,8 +86,8 @@ class GoogleAIStudioProvider {
     const url = `${this.baseUrl}/models/${model}:generateContent?key=${this.apiKey}`;
     
     const controller = new AbortController();
-    // 15 second timeout to allow structured JSON generation for large prompts
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    // Per-tier timeout passed by the caller (Tier 1: 10s, Tier 2: 18s, default: 15s)
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch(url, {
@@ -218,7 +219,8 @@ export class LLMFallbackChain {
     if (this.googleProvider) {
       try {
         console.log('[LLM] Attempting Tier 1: Gemini 3.5 Flash-Lite');
-        const result = await this.googleProvider.invoke('gemini-3.5-flash-lite', options);
+        // 10s: flash-lite is fast; if it can't finish in 10s the prompt is too large, fall through quickly
+        const result = await this.googleProvider.invoke('gemini-3.5-flash-lite', options, 10000);
         
         // Validate JSON if required
         if (options.responseFormat === 'json') {
@@ -249,7 +251,8 @@ export class LLMFallbackChain {
     if (this.googleProvider) {
       try {
         console.log('[LLM] Attempting Tier 2: Gemini 3.7 Flash');
-        const result = await this.googleProvider.invoke('gemini-3.7-flash', options);
+        // 18s: stronger model needs more time; 10s(T1) + 18s(T2) = 28s, safely within API GW 30s limit
+        const result = await this.googleProvider.invoke('gemini-3.7-flash', options, 18000);
         
         // Validate JSON if required
         if (options.responseFormat === 'json') {

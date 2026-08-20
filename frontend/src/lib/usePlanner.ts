@@ -143,6 +143,11 @@ export function usePlanner() {
     setSwappingSlot(null);
     setMoreEventsOpen(false);
 
+    // 28s client-side timeout — stays within API Gateway's 30s hard limit
+    // Gives the user a clear retry message instead of silently reverting to the selection screen
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 28000);
+
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL
         ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/api/v2/plan`
@@ -158,7 +163,10 @@ export function usePlanner() {
           region,
           query: `Plan a weekend itinerary for ${selectedDates.map(d => `${d.dayName} (${d.label})`).join(", ")} in ${region.join(", ")} for ${audience} with ${budget} budget.`,
         }),
+        signal: controller.signal,
       });
+
+      clearTimeout(timeoutId);
 
       if (!response.ok) throw new Error(`API error: ${response.status}`);
 
@@ -175,15 +183,24 @@ export function usePlanner() {
       } else {
         throw new Error(data.error || "Failed to generate itinerary");
       }
-    } catch (error) {
+    } catch (error: any) {
+      clearTimeout(timeoutId);
       console.error("API Error:", error);
-      setRawItinerary(
-        `We encountered an issue connecting to the planning service. Please try again in a moment.`
-      );
+      if (error.name === "AbortError") {
+        // Timed out before API Gateway cut the connection — prompt user to retry
+        setRawItinerary(
+          "Generating your itinerary is taking longer than expected (this can happen for multi-day plans). Please try again — it usually succeeds on the second attempt."
+        );
+      } else {
+        setRawItinerary(
+          "We encountered an issue connecting to the planning service. Please try again in a moment."
+        );
+      }
     } finally {
       setIsLoading(false);
     }
   };
+
 
   const handleReset = () => {
     setItinerary(null);
