@@ -87,18 +87,18 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen mesh-bg font-sans flex flex-col pb-24 lg:pb-0">
+    <main className="min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden mesh-bg font-sans flex flex-col pb-24 lg:pb-0">
       {/* ===== HEADER ===== */}
       <motion.header
         initial={{ y: -40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="flex justify-between items-center glass-panel m-2 md:mx-6 p-2.5 md:p-4 shrink-0 sticky top-2 z-30"
+        className="flex justify-between items-center glass-panel m-2 md:mx-6 md:my-2 p-2.5 md:py-2 md:px-4 shrink-0 sticky top-2 z-30"
       >
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-md shrink-0">
             <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
           </div>
-          <h1 className="text-base sm:text-xl md:text-2xl font-extrabold bg-gradient-to-r from-blue-500 to-cyan-400 bg-clip-text text-transparent leading-tight tracking-tighter">
+          <h1 className="text-base sm:text-lg md:text-xl font-extrabold bg-gradient-to-r from-blue-500 to-cyan-400 bg-clip-text text-transparent leading-tight tracking-tighter">
             Auckland Weekend Planner
           </h1>
         </div>
@@ -108,20 +108,20 @@ export default function Home() {
         </div>
       </motion.header>
 
-      {/* ===== DESKTOP LAYOUT (3 columns with elastic width) ===== */}
-      <div className="hidden lg:grid grid-cols-[minmax(320px,380px)_1fr_minmax(280px,340px)] xl:grid-cols-[400px_1fr_350px] gap-6 px-6 pb-6 flex-1 min-h-0">
+      {/* ===== DESKTOP LAYOUT (3 columns with elastic width filling remaining viewport) ===== */}
+      <div className="hidden lg:grid grid-cols-[minmax(320px,380px)_1fr_minmax(280px,340px)] xl:grid-cols-[400px_1fr_350px] gap-4 xl:gap-5 px-6 pb-2 flex-1 min-h-0">
         {/* Left Column: Itinerary / Config */}
-        <div className="h-[calc(100vh-100px)] sticky top-[92px]">
+        <div className="h-full min-h-0 flex flex-col">
           <TimelinePanel plannerState={planner} />
         </div>
 
         {/* Center Column: unified event cards grid */}
-        <div className="h-[calc(100vh-100px)]">
+        <div className="h-full min-h-0 flex flex-col">
           <EventsPanel eventsState={events} plannerState={planner} />
         </div>
 
         {/* Right Column: AI assistant chat */}
-        <div className="h-[calc(100vh-100px)] sticky top-[92px]">
+        <div className="h-full min-h-0 flex flex-col">
           <ChatAssistant
             itinerary={itinerary}
             selectedDates={selectedDates.map((d) => d.date)}
@@ -258,28 +258,30 @@ export default function Home() {
         />
       )}
 
-      {/* ===== GLOBAL SOURCING ATTRIBUTION FOOTER (Visible on Desktop) ===== */}
-      <footer className="hidden lg:block source-attribution-footer py-6 px-6 border-t border-white/10 mt-6">
-        <div className="max-w-7xl mx-auto w-full">
-          <p className="source-attribution-label">Events sourced from</p>
-          <div className="source-attribution-links">
+      {/* ===== GLOBAL SOURCING ATTRIBUTION FOOTER (Compact Single-line on Desktop) ===== */}
+      <footer className="hidden lg:flex items-center justify-between py-1.5 px-6 border-t border-white/10 shrink-0 text-[11px] text-gray-500 dark:text-gray-400 bg-white/10 dark:bg-slate-900/10 backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider text-[9px]">
+            Events sourced from:
+          </span>
+          <div className="flex items-center gap-1.5">
             {SOURCE_SITES.map((site) => (
               <a
                 key={site.name}
                 href={site.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="source-attribution-pill"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/40 dark:bg-slate-800/40 hover:bg-white/80 dark:hover:bg-slate-800 text-[10px] font-medium text-gray-600 dark:text-gray-300 transition-colors border border-white/40 dark:border-white/5"
               >
-                <span className="source-pill-name">{site.name}</span>
-                <ExternalLink className="w-3 h-3 opacity-50" />
+                <span>{site.name}</span>
+                <ExternalLink className="w-2.5 h-2.5 opacity-50" />
               </a>
             ))}
           </div>
-          <p className="source-attribution-disclaimer">
-            Event data is aggregated from the above platforms for informational purposes.
-          </p>
         </div>
+        <p className="text-[10px] text-gray-400 dark:text-gray-500">
+          Event data is aggregated for informational purposes.
+        </p>
       </footer>
 
       <ScrollToTop />
