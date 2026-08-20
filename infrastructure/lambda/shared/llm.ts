@@ -1,6 +1,6 @@
 /**
  * LLM Provider Integration Module
- * Supports multi-tier fallback: Gemini Flash-Lite → Gemini Flash → Bedrock Claude
+ * Supports multi-tier fallback: Gemini 3.5 Flash-Lite → Gemini 3.7 Flash → Bedrock Claude
  */
 
 import { BedrockRuntimeClient, InvokeModelWithResponseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
@@ -205,8 +205,8 @@ export class LLMFallbackChain {
 
   /**
    * Invoke LLM with automatic fallback chain:
-   * 1. Gemini 2.5 Flash-Lite (free, fast)
-   * 2. Gemini 2.5 Flash (free, robust)
+   * 1. Gemini 3.5 Flash-Lite (free, fast)
+   * 2. Gemini 3.7 Flash (free, robust)
    * 3. AWS Bedrock Claude 4.5 Haiku (paid, guaranteed)
    */
   async invoke(options: LLMInvokeOptions): Promise<LLMResponse> {
@@ -214,11 +214,11 @@ export class LLMFallbackChain {
     let fallbackCount = 0;
     let lastError: any = null;
 
-    // Tier 1: Gemini 2.5 Flash-Lite
+    // Tier 1: Gemini 3.5 Flash-Lite
     if (this.googleProvider) {
       try {
-        console.log('[LLM] Attempting Tier 1: Gemini 2.5 Flash-Lite');
-        const result = await this.googleProvider.invoke('gemini-2.5-flash-lite', options);
+        console.log('[LLM] Attempting Tier 1: Gemini 3.5 Flash-Lite');
+        const result = await this.googleProvider.invoke('gemini-3.5-flash-lite', options);
         
         // Validate JSON if required
         if (options.responseFormat === 'json') {
@@ -232,7 +232,7 @@ export class LLMFallbackChain {
           success: true,
           content: result.content,
           provider: 'GoogleAIStudio',
-          model: 'gemini-2.5-flash-lite',
+          model: 'gemini-3.5-flash-lite',
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
           latencyMs,
@@ -245,11 +245,11 @@ export class LLMFallbackChain {
       }
     }
 
-    // Tier 2: Gemini 2.5 Flash
+    // Tier 2: Gemini 3.7 Flash
     if (this.googleProvider) {
       try {
-        console.log('[LLM] Attempting Tier 2: Gemini 2.5 Flash');
-        const result = await this.googleProvider.invoke('gemini-2.5-flash', options);
+        console.log('[LLM] Attempting Tier 2: Gemini 3.7 Flash');
+        const result = await this.googleProvider.invoke('gemini-3.7-flash', options);
         
         // Validate JSON if required
         if (options.responseFormat === 'json') {
@@ -263,7 +263,7 @@ export class LLMFallbackChain {
           success: true,
           content: result.content,
           provider: 'GoogleAIStudio',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.7-flash',
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
           latencyMs,
