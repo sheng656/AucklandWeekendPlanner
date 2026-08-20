@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { Compass, Calendar, CheckSquare, MessageCircle, ExternalLink } from "lucide-react";
 import WeatherWidget from "./components/WeatherWidget";
@@ -35,6 +35,36 @@ export default function Home() {
 
   const events = useEvents();
   const [activeTab, setActiveTab] = useState<"events" | "planner" | "chat">("events");
+
+  // Mobile swipe gesture navigation across tabs
+  const tabList: ("events" | "planner" | "chat")[] = ["events", "planner", "chat"];
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const deltaX = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    // Minimum threshold of 45px and predominantly horizontal swipe
+    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
+      const currentIndex = tabList.indexOf(activeTab);
+      if (deltaX < 0 && currentIndex < tabList.length - 1) {
+        // Swiped Left -> Move to Next Tab
+        setActiveTab(tabList[currentIndex + 1]);
+      } else if (deltaX > 0 && currentIndex > 0) {
+        // Swiped Right -> Move to Previous Tab
+        setActiveTab(tabList[currentIndex - 1]);
+      }
+    }
+  };
 
   // Switch to events tab on mobile if user clicks placeholder to swap/add
   useEffect(() => {
@@ -104,8 +134,12 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ===== MOBILE LAYOUT (Tab panels) ===== */}
-      <div className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-2.5">
+      {/* ===== MOBILE LAYOUT (Tab panels with touch swipe support) ===== */}
+      <div
+        className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-2.5"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         <div className="flex-1 min-h-0">
           {/* Panel 1: Events */}
           <div className={activeTab === "events" ? "block h-[calc(100vh-135px)]" : "hidden"}>
