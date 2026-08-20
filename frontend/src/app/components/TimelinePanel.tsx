@@ -109,7 +109,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
       )}
 
       {/* Main Panel Content Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar min-h-0">
+      <div className="flex-1 overflow-y-auto p-2.5 md:p-3 space-y-3 custom-scrollbar min-h-0">
         {/* Loading State */}
         {isLoading && (
           <div className="flex flex-col gap-4">
@@ -144,22 +144,20 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
 
         {/* Config Mode (Default State, no timeline and not loading) */}
         {!isLoading && !itinerary && (
-          <div className="space-y-4">
-            <PreferencePanel
-              audience={audience}
-              setAudience={setAudience}
-              budget={budget}
-              setBudget={setBudget}
-              selectedDates={selectedDates}
-              toggleDate={toggleDate}
-              availableDates={availableDates}
-              region={region}
-              toggleRegion={toggleRegion}
-              weatherForecast={weatherForecast}
-              onGenerate={handlePlanWeekend}
-              onBuildManually={() => createEmptyTimeline(selectedDates)}
-            />
-          </div>
+          <PreferencePanel
+            audience={audience}
+            setAudience={setAudience}
+            budget={budget}
+            setBudget={setBudget}
+            selectedDates={selectedDates}
+            toggleDate={toggleDate}
+            availableDates={availableDates}
+            region={region}
+            toggleRegion={toggleRegion}
+            weatherForecast={weatherForecast}
+            onGenerate={handlePlanWeekend}
+            onBuildManually={() => createEmptyTimeline(selectedDates)}
+          />
         )}
 
         {/* Itinerary Mode (with collapsible preferences panel) */}
