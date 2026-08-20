@@ -137,7 +137,7 @@ export class InfrastructureStack extends cdk.Stack {
       entry: path.join(__dirname, '../lambda/api/index.ts'),
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_22_X,
-      timeout: cdk.Duration.seconds(30),
+      timeout: cdk.Duration.seconds(45),
       environment: {
         TABLE_NAME: dataTable.tableName,
         SSM_PATH: '/AucklandPlanner/Config',
@@ -156,14 +156,8 @@ export class InfrastructureStack extends cdk.Stack {
     apiLambda.addToRolePolicy(new iam.PolicyStatement({
       actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
       resources: [
-        // Regionless Foundation Models
-        'arn:aws:bedrock:::foundation-model/global.anthropic.claude-haiku-4-5-20251001-v1:0',
-        'arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0',
-        // Regional Foundation Models
-        `arn:aws:bedrock:${this.region}::foundation-model/global.anthropic.claude-haiku-4-5-20251001-v1:0`,
-        `arn:aws:bedrock:${this.region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0`,
-        // Inference Profiles
-        `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0`
+        'arn:aws:bedrock:*::foundation-model/*',
+        `arn:aws:bedrock:*:${this.account}:inference-profile/*`
       ],
     }));
 

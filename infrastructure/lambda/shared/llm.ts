@@ -85,7 +85,8 @@ class GoogleAIStudioProvider {
     const url = `${this.baseUrl}/models/${model}:generateContent?key=${this.apiKey}`;
     
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6 second timeout
+    // 15 second timeout to allow structured JSON generation for large prompts
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
       const response = await fetch(url, {
@@ -116,7 +117,7 @@ class GoogleAIStudioProvider {
       clearTimeout(timeoutId);
       
       if (error.name === 'AbortError') {
-        throw new Error('Request timeout after 6 seconds');
+        throw new Error('Request timeout after 15 seconds');
       }
       throw error;
     }
@@ -154,7 +155,7 @@ class AWSBedrockProvider {
     };
 
     const command = new InvokeModelWithResponseStreamCommand(invokeParams);
-    const response = await this.client.send(command);
+    const response = await this.client.send(command, { abortSignal: AbortSignal.timeout(15000) });
 
     if (!response.body) {
       throw new Error('No response body from Bedrock');
