@@ -21,7 +21,7 @@
   :root {
     --background: #0f172a;
     --foreground: #f8fafc;
-    --glass-bg: rgba(15, 23, 42, 0.5);
+    --glass-bg: rgba(15, 23, 42, 0.7);
     --glass-border: rgba(255, 255, 255, 0.1);
   }
 
@@ -113,6 +113,18 @@ body {
   );
   background-size: 200% 100%;
   animation: shimmer 2s infinite linear;
+}
+
+@media (prefers-color-scheme: dark) {
+  .animate-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 25%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(255, 255, 255, 0.03) 75%
+    );
+    background-size: 200% 100%;
+  }
 }
 
 /* ===== Weather Widget ===== */
@@ -459,8 +471,8 @@ body {
 
 @media (max-width: 640px) {
   .choice-pill, .choice-pill-active {
-    padding: 0.2rem 0.2rem;
-    font-size: 0.6rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.7rem;
     justify-content: center;
     width: 100%;
     letter-spacing: -0.01em;

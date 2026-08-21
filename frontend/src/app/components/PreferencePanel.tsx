@@ -110,7 +110,7 @@ export default function PreferencePanel({
                 >
                   <div className="flex items-center gap-1 justify-center">
                     <span className="text-[11px] font-semibold">{o.label}</span>
-                    <span className={`text-[8px] uppercase tracking-wider px-1 py-0.2 rounded font-bold ${
+                    <span className={`text-[8px] uppercase tracking-wider px-1 py-0.5 rounded font-bold ${
                       isSelected ? "bg-white/20 text-white" : "bg-black/5 dark:bg-white/10 text-zinc-400 dark:text-zinc-500"
                     }`}>
                       {isThisWeekend ? "This Wknd" : "Next Wknd"}

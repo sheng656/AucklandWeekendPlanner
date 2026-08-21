@@ -16,7 +16,8 @@ import {
   SlidersHorizontal,
   X,
   RotateCcw,
-  Sparkles
+  Sparkles,
+  SearchX
 } from "lucide-react";
 import type { EventData, Region, SelectedDate, DayPlan } from "../../types";
 import { regionOptions } from "../../lib/constants";
@@ -135,7 +136,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
       {swappingSlot && (
         <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 text-white px-3 py-2 text-xs flex items-center justify-between shadow-md shrink-0 animate-fadeIn">
           <div className="flex items-center gap-2 font-medium min-w-0">
-            <ArrowRightLeft size={14} className="shrink-0 animate-pulse" />
+            <ArrowRightLeft size={14} className="shrink-0" />
             <span className="truncate">Select an event to replace in your timeline</span>
           </div>
           {setSwappingSlot && (
@@ -630,6 +631,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           </div>
         ) : paginatedEvents.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center p-6 text-center text-gray-500">
+            <SearchX className="w-10 h-10 text-gray-300 dark:text-gray-600 mb-3" />
             <p className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">No matching events found</p>
             <p className="text-xs text-gray-400 mb-3">Try adjusting your filters or search keywords.</p>
             {activeFilterCount > 0 && (
@@ -797,7 +799,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           <button
             disabled={currentPage === 1}
             onClick={() => setCurrentPage(currentPage - 1)}
-            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-[11px] font-bold text-gray-600 dark:text-gray-300 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800 disabled:hover:bg-transparent cursor-pointer transition-colors"
+            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-white/10 text-[11px] font-bold text-gray-600 dark:text-gray-300 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800 disabled:hover:bg-transparent cursor-pointer transition-colors"
           >
             Prev
           </button>
@@ -845,7 +847,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           <button
             disabled={currentPage === totalPages}
             onClick={() => setCurrentPage(currentPage + 1)}
-            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-[11px] font-bold text-gray-600 dark:text-gray-300 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800 disabled:hover:bg-transparent cursor-pointer transition-colors"
+            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-white/10 text-[11px] font-bold text-gray-600 dark:text-gray-300 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800 disabled:hover:bg-transparent cursor-pointer transition-colors"
           >
             Next
           </button>
