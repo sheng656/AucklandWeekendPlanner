@@ -20,7 +20,6 @@ interface ProviderStat {
 
 interface LogError {
   model: string;
-  error: string;
   timestamp: string;
 }
 
@@ -35,41 +34,23 @@ interface MetricsSummary {
   recentErrors: LogError[];
 }
 
-interface RawLog {
-  timestamp: string;
-  provider: string;
-  model: string;
-  latencyMs: number;
-  inputTokens: number;
-  outputTokens: number;
-  fallbackCount: number;
-  errorReason?: string;
-  ipHash: string;
-  endpoint: string;
-}
-
 export default function MetricsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<{ summary: MetricsSummary; rawLogs: RawLog[] } | null>(null);
+  const [data, setData] = useState<{ summary: MetricsSummary } | null>(null);
 
   const fetchMetrics = async () => {
     setLoading(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL 
-        ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '')}/api/v2/metrics`
-        : "/api/v2/metrics";
-
-      const response = await fetch(apiUrl);
+      const response = await fetch("/api/v2/metrics", { signal: AbortSignal.timeout(10_000) });
       if (!response.ok) {
         throw new Error(`Failed to load metrics: ${response.statusText}`);
       }
       const resData = await response.json();
       if (resData.success) {
         setData({
-          summary: resData.summary,
-          rawLogs: resData.rawLogs
+          summary: resData.summary
         });
       } else {
         throw new Error(resData.error || "Failed to parse API metrics response");
@@ -307,89 +288,11 @@ export default function MetricsDashboard() {
                         <span>Incident on Model: {err.model}</span>
                         <span>{new Date(err.timestamp).toLocaleTimeString()}</span>
                       </div>
-                      <p className="text-gray-600 dark:text-gray-300 font-mono break-all">{err.error}</p>
+                      <p className="text-gray-600 dark:text-gray-300">A provider fallback incident was recorded.</p>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
-
-            {/* 4. RAW TRANSACTION LOGS */}
-            <div className="glass-panel p-4 md:p-5 flex flex-col">
-              <h3 className="font-bold text-gray-800 dark:text-white text-sm md:text-base border-b border-gray-100 dark:border-gray-800 pb-3 mb-3">
-                Raw Transaction Logs (Last 50 Requests)
-              </h3>
-              
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-gray-200 dark:border-gray-800 text-gray-400 font-bold uppercase text-[9px] tracking-wider">
-                      <th className="py-2.5 px-3">Timestamp</th>
-                      <th className="py-2.5 px-3">Model</th>
-                      <th className="py-2.5 px-3">Latency</th>
-                      <th className="py-2.5 px-3">Tokens</th>
-                      <th className="py-2.5 px-3">Fallbacks</th>
-                      <th className="py-2.5 px-3">IP Hash (GDPR)</th>
-                      <th className="py-2.5 px-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rawLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="text-center py-6 text-gray-500">No raw logs stored in DynamoDB yet.</td>
-                      </tr>
-                    ) : (
-                      data.rawLogs.map((log, idx) => (
-                        <tr 
-                          key={idx} 
-                          className="border-b border-gray-100 dark:border-gray-800/50 hover:bg-black/2 dark:hover:bg-white/2 transition-colors font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          <td className="py-2.5 px-3 font-mono whitespace-nowrap text-gray-400">
-                            {new Date(log.timestamp).toLocaleString(undefined, {
-                              month: "short",
-                              day: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              second: "2-digit"
-                            })}
-                          </td>
-                          <td className="py-2.5 px-3 font-bold truncate max-w-[200px]">
-                            {log.model}
-                            <span className="block text-[9px] font-medium text-gray-400">{log.provider}</span>
-                          </td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-gray-900 dark:text-white">
-                            {log.latencyMs}ms
-                          </td>
-                          <td className="py-2.5 px-3 font-mono text-gray-400">
-                            in: {log.inputTokens} / out: {log.outputTokens}
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            {log.fallbackCount > 0 ? (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 font-bold font-mono">
-                                {log.fallbackCount}
-                              </span>
-                            ) : (
-                              <span className="text-gray-400 font-mono">0</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono text-gray-400">{log.ipHash}</td>
-                          <td className="py-2.5 px-3">
-                            {log.errorReason ? (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-bold uppercase text-[9px]">
-                                Fail
-                              </span>
-                            ) : (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 font-bold uppercase text-[9px]">
-                                Success
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
             </div>
 
           </motion.div>

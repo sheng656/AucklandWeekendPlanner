@@ -4,6 +4,7 @@
  */
 
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import * as crypto from 'crypto';
 
 // ============================================================================
@@ -17,6 +18,29 @@ export interface RateLimitResult {
   resetAt: number; // Unix timestamp
 }
 
+export function getAucklandRateLimitWindow(reference = new Date()): { date: string; resetAt: number } {
+  const getParts = (date: Date) => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Pacific/Auckland',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return { year: Number(values.year), month: Number(values.month), day: Number(values.day) };
+  };
+
+  const dateParts = getParts(reference);
+  const date = `${dateParts.year}-${String(dateParts.month).padStart(2, '0')}-${String(dateParts.day).padStart(2, '0')}`;
+  const nextDay = new Date(Date.UTC(dateParts.year, dateParts.month - 1, dateParts.day + 1));
+  const nextDayParts = getParts(nextDay);
+  const nextMidnight = new Date(`${nextDayParts.year}-${String(nextDayParts.month).padStart(2, '0')}-${String(nextDayParts.day).padStart(2, '0')}T00:00:00`);
+  const nzMidnight = new Date(nextMidnight.toLocaleString('en-US', { timeZone: 'Pacific/Auckland' }));
+  const resetAt = Math.floor((nextMidnight.getTime() - (nzMidnight.getTime() - nextMidnight.getTime())) / 1000);
+
+  return { date, resetAt };
+}
+
 /**
  * Check and increment rate limit for an IP address
  * Limit: 40 requests per IP per day
@@ -24,83 +48,62 @@ export interface RateLimitResult {
 export async function checkRateLimit(
   docClient: DynamoDBDocumentClient,
   tableName: string,
-  ipAddress: string
+  ipAddress: string,
+  reference = new Date()
 ): Promise<RateLimitResult> {
-  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-  const pk = `LIMIT#IP#${ipAddress}`;
-  const sk = `DATE#${today}`;
-  
-  // Calculate TTL: midnight of next day (UTC)
-  const tomorrow = new Date();
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  tomorrow.setUTCHours(0, 0, 0, 0);
-  const ttl = Math.floor(tomorrow.getTime() / 1000);
-
+  const { date, resetAt } = getAucklandRateLimitWindow(reference);
+  const pk = `LIMIT#IP#${hashIP(ipAddress)}`;
+  const sk = `DATE#${date}`;
   const DAILY_LIMIT = 40;
 
   try {
-    // Try to get existing record
-    const getResult = await docClient.send(new GetCommand({
+    const updateResult = await docClient.send(new UpdateCommand({
       TableName: tableName,
-      Key: { PK: pk, SK: sk }
+      Key: { PK: pk, SK: sk },
+      UpdateExpression: 'SET #count = if_not_exists(#count, :zero) + :one, #ttl = if_not_exists(#ttl, :ttl), #createdAt = if_not_exists(#createdAt, :createdAt)',
+      ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
+      ExpressionAttributeNames: {
+        '#count': 'count',
+        '#ttl': 'ttl',
+        '#createdAt': 'createdAt',
+      },
+      ExpressionAttributeValues: {
+        ':zero': 0,
+        ':one': 1,
+        ':limit': DAILY_LIMIT,
+        ':ttl': resetAt,
+        ':createdAt': reference.toISOString(),
+      },
+      ReturnValues: 'ALL_NEW',
     }));
 
-    if (getResult.Item) {
-      const currentCount = getResult.Item.count || 0;
-      
-      if (currentCount >= DAILY_LIMIT) {
-        return {
-          allowed: false,
-          currentCount,
-          limit: DAILY_LIMIT,
-          resetAt: ttl
-        };
-      }
-
-      // Increment count
-      const updateResult = await docClient.send(new UpdateCommand({
+    return {
+      allowed: true,
+      currentCount: updateResult.Attributes?.count || 1,
+      limit: DAILY_LIMIT,
+      resetAt,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
+      const current = await docClient.send(new GetCommand({
         TableName: tableName,
         Key: { PK: pk, SK: sk },
-        UpdateExpression: 'SET #count = #count + :inc',
-        ExpressionAttributeNames: { '#count': 'count' },
-        ExpressionAttributeValues: { ':inc': 1 },
-        ReturnValues: 'ALL_NEW'
       }));
-
       return {
-        allowed: true,
-        currentCount: updateResult.Attributes?.count || currentCount + 1,
+        allowed: false,
+        currentCount: current.Item?.count || DAILY_LIMIT,
         limit: DAILY_LIMIT,
-        resetAt: ttl
-      };
-    } else {
-      // Create new record with count = 1
-      await docClient.send(new PutCommand({
-        TableName: tableName,
-        Item: {
-          PK: pk,
-          SK: sk,
-          count: 1,
-          ttl,
-          createdAt: new Date().toISOString()
-        }
-      }));
-
-      return {
-        allowed: true,
-        currentCount: 1,
-        limit: DAILY_LIMIT,
-        resetAt: ttl
+        resetAt,
       };
     }
-  } catch (error) {
+
     console.error('[RateLimit] Error checking rate limit:', error);
     // On error, allow the request (fail open)
     return {
       allowed: true,
       currentCount: 0,
       limit: DAILY_LIMIT,
-      resetAt: ttl
+      resetAt
     };
   }
 }
@@ -252,11 +255,16 @@ export async function logMetric(
  * Hash IP address for GDPR-compliant logging
  */
 export function hashIP(ipAddress: string): string {
+  const salt = process.env.IP_HASH_SALT;
+  if (!salt && process.env.NODE_ENV === 'production') {
+    throw new Error('IP_HASH_SALT must be configured in production');
+  }
+
   return crypto
     .createHash('sha256')
-    .update(ipAddress + process.env.IP_SALT || 'auckland-planner-salt')
+    .update(`${salt || 'local-development-ip-salt'}:${ipAddress}`)
     .digest('hex')
-    .substring(0, 16);
+    .substring(0, 32);
 }
 
 // Made with Bob

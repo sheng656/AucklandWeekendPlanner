@@ -1,7 +1,7 @@
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import { LLMFallbackChain } from '../shared/llm';
-import { checkRateLimit, generateCacheKey, getCachedData, setCachedData, logMetric } from '../shared/rateLimit';
+import { checkRateLimit, generateCacheKey, getCachedData, setCachedData, logMetric, hashIP } from '../shared/rateLimit';
 import { computeUpcomingWeekendRange } from '../shared/utils';
 
 // In-memory cache for SSM parameters
@@ -498,7 +498,7 @@ Each day: 4-6 activities across Morning, Lunch, Afternoon, Evening slots. Always
       fallbackCount: llmResult.fallbackCount,
       errorReason: undefined,
       latencyMs,
-      ipHash: sourceIp,
+      ipHash: hashIP(sourceIp),
       endpoint: '/api/v2/plan'
     });
 
@@ -527,7 +527,7 @@ Each day: 4-6 activities across Morning, Lunch, Afternoon, Evening slots. Always
         fallbackCount: 0,
         errorReason: error.message,
         latencyMs: 0,
-        ipHash: event.requestContext?.http?.sourceIp || 'unknown',
+        ipHash: hashIP(event.requestContext?.http?.sourceIp || 'unknown'),
         endpoint: '/api/v2/plan'
       });
     } catch (logError) {

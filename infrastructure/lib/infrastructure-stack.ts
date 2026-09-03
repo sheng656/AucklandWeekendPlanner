@@ -24,15 +24,19 @@ export class InfrastructureStack extends cdk.Stack {
       sortKey:      { name: 'SK', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'ttl',    // Automatic Zero-cost Expiration
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      deletionProtection: true,
     });
 
     // 1.5 Image Cache Bucket & CloudFront Distribution (OAC)
     const imageBucket = new s3.Bucket(this, 'EventImageCache', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
-      lifecycleRules: [{ expiration: cdk.Duration.days(14) }],
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      versioned: true,
+      lifecycleRules: [{
+        expiration: cdk.Duration.days(14),
+        noncurrentVersionExpiration: cdk.Duration.days(7),
+      }],
     });
 
     const distribution = new cloudfront.Distribution(this, 'ImageDistribution', {

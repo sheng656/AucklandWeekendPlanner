@@ -3,6 +3,31 @@
  */
 
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { timingSafeEqual } from "crypto";
+
+let metricsApiKey: string | undefined;
+
+async function getMetricsApiKey(): Promise<string | undefined> {
+  if (metricsApiKey) return metricsApiKey;
+
+  const response = await new SSMClient({ region: "ap-southeast-2" }).send(
+    new GetParameterCommand({
+      Name: "/AucklandPlanner/Config/METRICS_API_KEY",
+      WithDecryption: true,
+    })
+  );
+  metricsApiKey = response.Parameter?.Value;
+  return metricsApiKey;
+}
+
+function isAuthorized(event: any, apiKey: string): boolean {
+  const authorization = event.headers?.authorization ?? event.headers?.Authorization;
+  const expected = `Bearer ${apiKey}`;
+  const actualBuffer = Buffer.from(authorization ?? "");
+  const expectedBuffer = Buffer.from(expected);
+  return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
+}
 
 export async function handleMetricsRequest(
   event: any,
@@ -12,6 +37,15 @@ export async function handleMetricsRequest(
   console.log('[Metrics] Aggregating operational statistics');
 
   try {
+    const apiKey = await getMetricsApiKey();
+    if (!apiKey || !isAuthorized(event, apiKey)) {
+      return {
+        statusCode: 401,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ success: false, error: 'Unauthorized' }),
+      };
+    }
+
     // Query last 100 logs from DynamoDB (descending order)
     const command = new QueryCommand({
       TableName: tableName,
@@ -36,7 +70,7 @@ export async function handleMetricsRequest(
     const modelDistribution: Record<string, number> = {};
     const providerDistribution: Record<string, number> = {};
     const modelLatency: Record<string, { count: number; sum: number }> = {};
-    const recentErrors: Array<{ model: string; error: string; timestamp: string }> = [];
+    const recentErrors: Array<{ model: string; timestamp: string }> = [];
 
     for (const log of logs) {
       // Latency
@@ -70,7 +104,6 @@ export async function handleMetricsRequest(
       if (log.errorReason) {
         recentErrors.push({
           model,
-          error: log.errorReason,
           timestamp: log.timestamp || new Date().toISOString()
         });
       }
@@ -105,13 +138,11 @@ export async function handleMetricsRequest(
       statusCode: 200,
       headers: {
         'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'no-store'
       },
       body: JSON.stringify({
         success: true,
-        summary: aggregatedStats,
-        rawLogs: logs.slice(0, 50) // Return only the last 50 logs to keep payload size small
+        summary: aggregatedStats
       })
     };
 
@@ -120,12 +151,11 @@ export async function handleMetricsRequest(
     return {
       statusCode: 500,
       headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*'
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown internal server error'
+        error: 'Unable to load metrics'
       })
     };
   }
