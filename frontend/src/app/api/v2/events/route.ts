@@ -1,37 +1,41 @@
 import { NextResponse } from 'next/server';
 
-// Proxy for GET /api/v2/events — forwards to the backend Lambda events endpoint.
-// Allows the frontend to fetch all upcoming weekend events on page load without CORS issues.
+const ALLOWED_QUERY_PARAMS = ['startDate', 'endDate', 'limit', 'nextToken'];
+
 export async function GET(request: Request) {
   try {
-    let apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL;
+    const apiUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
 
     if (!apiUrl) {
-      return NextResponse.json(
-        { error: 'API_URL is not configured.' },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: 'API_URL is not configured.' }, { status: 503 });
     }
 
-    // Forward any query parameters (startDate, endDate) to the backend
     const { searchParams } = new URL(request.url);
-    const queryString = searchParams.toString();
+    const forwardedParams = new URLSearchParams();
+
+    for (const key of ALLOWED_QUERY_PARAMS) {
+      const val = searchParams.get(key);
+      if (val) forwardedParams.set(key, val);
+    }
+
+    const queryString = forwardedParams.toString();
     const fullUrl = `${apiUrl.replace(/\/+$/, '')}/api/v2/events${queryString ? `?${queryString}` : ''}`;
 
     const response = await fetch(fullUrl, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      // 10-minute cache matching the backend Cache-Control header
       next: { revalidate: 600 },
+      signal: AbortSignal.timeout(10_000),
     });
 
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Events proxy error:', error);
-    return NextResponse.json(
-      { error: 'Failed to connect to backend API' },
-      { status: 500 }
-    );
+    const err = error as { name?: string };
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return NextResponse.json({ error: 'Events request timed out' }, { status: 504 });
+    }
+    return NextResponse.json({ error: 'Failed to connect to backend API' }, { status: 502 });
   }
 }

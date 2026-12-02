@@ -2,14 +2,15 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Loader2, Settings, RotateCcw, Calendar, CheckSquare, Sparkles } from "lucide-react";
+import { Loader2, Settings, RotateCcw, Calendar } from "lucide-react";
 import PreferencePanel from "./PreferencePanel";
 import DayTimeline from "./DayTimeline";
 import ExportActions from "./ExportActions";
-import { weatherEmoji } from "./WeatherWidget";
+import type { usePlanner } from "../../lib/usePlanner";
+import type { DayPlan, WeatherForecast } from "../../types";
 
 interface TimelinePanelProps {
-  plannerState: any;
+  plannerState: ReturnType<typeof usePlanner>;
 }
 
 export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
@@ -31,14 +32,15 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
     createEmptyTimeline
   } = plannerState;
 
-  const [showPrefs, setShowPrefs] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(!itinerary);
 
-  // Collapse preferences panel when itinerary is loaded or created
-  useEffect(() => {
+  const [prevItinerary, setPrevItinerary] = useState(itinerary);
+  if (itinerary !== prevItinerary) {
+    setPrevItinerary(itinerary);
     if (itinerary) {
       setShowPrefs(false);
     }
-  }, [itinerary]);
+  }
 
   const [loadingStep, setLoadingStep] = useState(0);
 
@@ -52,19 +54,19 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
 
   // Advance loading steps
   useEffect(() => {
-    if (!isLoading) {
-      setLoadingStep(0);
-      return;
-    }
+    if (!isLoading) return;
     const interval = setInterval(() => {
       setLoadingStep((prev) => Math.min(prev + 1, loadingSteps.length - 1));
     }, 2500);
-    return () => clearInterval(interval);
-  }, [isLoading]);
+    return () => {
+      clearInterval(interval);
+      setLoadingStep(0);
+    };
+  }, [isLoading, loadingSteps.length]);
 
   // Weather extraction helper
   const getTimelineWeather = (dayName: string) => {
-    const target = weatherForecast.find((f: any) => {
+    const target = weatherForecast.find((f: WeatherForecast) => {
       const dow = new Date(f.date).getDay();
       if (dayName === "Saturday") return dow === 6;
       if (dayName === "Sunday") return dow === 0;
@@ -195,12 +197,12 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
 
             <div className="space-y-4">
               {[...itinerary]
-                .sort((a: any, b: any) => {
+                .sort((a: DayPlan, b: DayPlan) => {
                   const da = a.date ? new Date(a.date).getTime() : 0;
                   const db = b.date ? new Date(b.date).getTime() : 0;
                   return da - db;
                 })
-                .map((day: any, idx: number) => {
+                .map((day: DayPlan, idx: number) => {
                   const w = getTimelineWeather(day.dayName);
                   return (
                     <DayTimeline

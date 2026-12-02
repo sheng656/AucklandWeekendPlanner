@@ -18,6 +18,7 @@ interface TimelineCardProps {
   activity: Activity;
   eventData?: {
     image_url?: string;
+    source_image_url?: string;
     url?: string;
     is_free?: boolean;
     source?: string;
@@ -51,7 +52,7 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
   }
 
   // 2. Normal Card State (with faded background image)
-  const imageUrl = eventData?.image_url || (eventData as any)?.source_image_url;
+  const imageUrl = eventData?.image_url || eventData?.source_image_url;
 
   const sourceLabel = getSourceLabel(eventData?.source);
   const sourceColor = getSourceColor(eventData?.source);
@@ -73,7 +74,7 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
             referrerPolicy="no-referrer"
             onError={(e) => {
-              const srcFallback = (eventData as any)?.source_image_url;
+              const srcFallback = eventData?.source_image_url;
               if (srcFallback && e.currentTarget.src !== srcFallback) {
                 e.currentTarget.src = srcFallback;
               } else {

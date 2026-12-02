@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
 import type { EventData, Region } from "../types";
 import { formatEventDateTime } from "./dateUtils";
 
@@ -43,15 +43,16 @@ export interface UseEventsReturn {
 }
 
 function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 1023px)");
-    setIsMobile(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-  return isMobile;
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof window === "undefined") return () => {};
+      const mq = window.matchMedia("(max-width: 1023px)");
+      mq.addEventListener("change", onStoreChange);
+      return () => mq.removeEventListener("change", onStoreChange);
+    },
+    () => (typeof window !== "undefined" ? window.matchMedia("(max-width: 1023px)").matches : false),
+    () => false
+  );
 }
 
 const DEFAULT_FILTERS: EventFilters = {
@@ -75,45 +76,84 @@ export function useEvents(): UseEventsReturn {
   const isMobile = useIsMobile();
   const itemsPerPage = isMobile ? ITEMS_PER_PAGE_MOBILE : ITEMS_PER_PAGE_DESKTOP;
 
-  // Fetch events on mount and fetchTick changes
+  // Fetch all paginated pages for the two upcoming weekends on mount and fetchTick changes
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setError(null);
+    const controller = new AbortController();
 
-    const url = process.env.NEXT_PUBLIC_API_URL
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL
       ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/api/v2/events`
       : "/api/v2/events";
 
-    fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
-        if (data.success && Array.isArray(data.events)) {
-          setAllEvents(data.events);
-        } else {
-          setError("Unexpected response format");
+    const loadAllPages = async () => {
+      const MAX_PAGES = 5;
+      const PAGE_LIMIT = 200;
+      const accumulated: EventData[] = [];
+      const seenKeys = new Set<string>();
+      let nextToken: string | undefined;
+
+      try {
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const params = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+          if (nextToken) {
+            params.set("nextToken", nextToken);
+          }
+
+          const separator = baseUrl.includes("?") ? "&" : "?";
+          const response = await fetch(`${baseUrl}${separator}${params.toString()}`, {
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data: {
+            success?: boolean;
+            events?: EventData[];
+            hasMore?: boolean;
+            nextToken?: string;
+          } = await response.json();
+
+          if (!data.success || !Array.isArray(data.events)) {
+            throw new Error("Unexpected response format");
+          }
+
+          for (const ev of data.events) {
+            const key = `${ev.id ?? ev.url ?? ev.name}::${ev.datetime_start ?? ""}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            accumulated.push(ev);
+          }
+
+          if (!data.hasMore || !data.nextToken) {
+            break;
+          }
+          nextToken = data.nextToken;
         }
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err.message ?? "Failed to load events");
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+
+        if (!cancelled) {
+          setAllEvents(accumulated);
+          setError(null);
+        }
+      } catch (err: unknown) {
+        if (cancelled) return;
+        const errorObj = err as { name?: string; message?: string };
+        if (errorObj?.name === "AbortError") return;
+        setError(errorObj?.message ?? "Failed to load events");
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void loadAllPages();
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [fetchTick]);
-
-  // Reset to page 1 on filter or itemsPerPage change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filters, itemsPerPage]);
 
   // Apply filters
   const filteredEvents = useMemo(() => {
@@ -183,6 +223,7 @@ export function useEvents(): UseEventsReturn {
   }, [filters]);
 
   const toggleSource = useCallback((source: string) => {
+    setCurrentPage(1);
     setFilters((f) => ({
       ...f,
       sources: f.sources.includes(source)
@@ -192,6 +233,7 @@ export function useEvents(): UseEventsReturn {
   }, []);
 
   const toggleRegion = useCallback((region: Region) => {
+    setCurrentPage(1);
     setFilters((f) => ({
       ...f,
       regions: f.regions.includes(region)
@@ -201,6 +243,7 @@ export function useEvents(): UseEventsReturn {
   }, []);
 
   const toggleDate = useCallback((date: string) => {
+    setCurrentPage(1);
     setFilters((f) => ({
       ...f,
       dates: f.dates.includes(date)
@@ -210,6 +253,7 @@ export function useEvents(): UseEventsReturn {
   }, []);
 
   const setDates = useCallback((dates: string[]) => {
+    setCurrentPage(1);
     setFilters((prev) => ({
       ...prev,
       dates,
@@ -217,6 +261,7 @@ export function useEvents(): UseEventsReturn {
   }, []);
 
   const toggleTime = useCallback((time: string) => {
+    setCurrentPage(1);
     setFilters((f) => ({
       ...f,
       times: f.times.includes(time)
@@ -226,17 +271,28 @@ export function useEvents(): UseEventsReturn {
   }, []);
 
   const setCost = useCallback((cost: CostFilter) => {
+    setCurrentPage(1);
     setFilters((f) => ({ ...f, cost }));
   }, []);
 
   const setKeyword = useCallback((keyword: string) => {
+    setCurrentPage(1);
     setFilters((f) => ({ ...f, keyword }));
   }, []);
 
-  const clearFilters = useCallback(() => setFilters(DEFAULT_FILTERS), []);
-  const refetch = useCallback(() => setFetchTick((t) => t + 1), []);
+  const clearFilters = useCallback(() => {
+    setCurrentPage(1);
+    setFilters(DEFAULT_FILTERS);
+  }, []);
+
+  const refetch = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
+    setFetchTick((t) => t + 1);
+  }, []);
 
   const syncFiltersFromPreferences = useCallback((dates: string[], regions: Region[]) => {
+    setCurrentPage(1);
     setFilters((f) => ({
       ...f,
       dates,

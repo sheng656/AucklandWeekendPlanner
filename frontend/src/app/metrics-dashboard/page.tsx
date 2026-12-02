@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Compass, RefreshCw, BarChart2, Activity, ShieldAlert, Cpu, Database, AlertTriangle, ArrowLeft } from "lucide-react";
+import { RefreshCw, BarChart2, Activity, ShieldAlert, Cpu, Database, AlertTriangle, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 interface ModelStat {
@@ -38,34 +38,50 @@ export default function MetricsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<{ summary: MetricsSummary } | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const fetchMetrics = async () => {
+  const handleRefresh = () => {
     setLoading(true);
     setError(null);
-    try {
-      const response = await fetch("/api/v2/metrics", { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) {
-        throw new Error(`Failed to load metrics: ${response.statusText}`);
-      }
-      const resData = await response.json();
-      if (resData.success) {
-        setData({
-          summary: resData.summary
-        });
-      } else {
-        throw new Error(resData.error || "Failed to parse API metrics response");
-      }
-    } catch (err) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : "An unexpected error occurred");
-    } finally {
-      setLoading(false);
-    }
+    setRefreshTick((t) => t + 1);
   };
 
   useEffect(() => {
-    fetchMetrics();
-  }, []);
+    let cancelled = false;
+
+    const loadMetrics = async () => {
+      try {
+        const response = await fetch("/api/v2/metrics", { signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) {
+          throw new Error(`Failed to load metrics: ${response.statusText}`);
+        }
+        const resData = await response.json();
+        if (cancelled) return;
+        if (resData.success) {
+          setData({
+            summary: resData.summary
+          });
+          setError(null);
+        } else {
+          throw new Error(resData.error || "Failed to parse API metrics response");
+        }
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setError(err instanceof Error ? err.message : "An unexpected error occurred");
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadMetrics();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshTick]);
 
   const spring = { type: "spring" as const, stiffness: 300, damping: 20 };
 
@@ -97,7 +113,7 @@ export default function MetricsDashboard() {
             </div>
           </div>
           <button
-            onClick={fetchMetrics}
+            onClick={handleRefresh}
             disabled={loading}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
           >
@@ -122,7 +138,7 @@ export default function MetricsDashboard() {
               <h3 className="font-bold text-red-700 dark:text-red-400">Database Fetch Error</h3>
               <p className="text-sm text-red-600 dark:text-red-300 mt-1">{error}</p>
               <button
-                onClick={fetchMetrics}
+                onClick={handleRefresh}
                 className="mt-3 px-4 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 Try Again

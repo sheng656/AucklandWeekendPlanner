@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Share2, Check, Copy } from "lucide-react";
+import { CalendarPlus, Share2, Check } from "lucide-react";
 import { useState } from "react";
 
 import type { DayPlan } from "../../types";
@@ -94,7 +94,7 @@ function escapeICS(str: string): string {
       const parser = new DOMParser();
       const doc = parser.parseFromString(str, "text/html");
       plainText = doc.body.textContent || "";
-    } catch (e) {
+    } catch {
       // fallback to regex stripping
       plainText = str.replace(/<\/?[^>]+(>|$)/g, "");
     }
@@ -149,7 +149,7 @@ export function generateICS(plan: DayPlan[]): string {
     for (const slot of day.timeSlots) {
       for (const activity of slot.activities) {
         // Skip placeholder/empty slots (user-removed items)
-        if ((activity as any).isEmptyPlaceholder) continue;
+        if (activity.isEmptyPlaceholder) continue;
         // Parse time range "9:00 AM – 11:00 AM"
         const timeParts = activity.time.split(/\s*[–—-]\s*/);
         const startTime = timeParts[0]?.trim() || "9:00 AM";
@@ -202,7 +202,7 @@ function generateShareText(plan: DayPlan[]): string {
     text += `📅 ${day.dayName}, ${day.date}\n`;
     for (const slot of day.timeSlots) {
       for (const act of slot.activities) {
-        if ((act as any).isEmptyPlaceholder) continue;
+        if (act.isEmptyPlaceholder) continue;
         text += `  • ${act.title} (${act.time}) — ${act.location}\n`;
       }
     }

@@ -50,9 +50,9 @@ The application features a conversational AI Copilot (Itinerary Assistant) that 
 
 To ensure maximum availability while operating at near $0 serverless model costs, the backend uses a resilient 3-tier LLM fallback chain:
 
-1. Tier 1 (Primary - Free): gemini-2.5-flash-lite via Google AI Studio for speed and zero cost.
-2. Tier 2 (Secondary - Free): gemini-2.5-flash via Google AI Studio, triggered automatically on quota, timeout, or schema failures.
-3. Tier 3 (Paid Backup - Haiku): global.anthropic.claude-haiku-4-5-20251001-v1:0 via AWS Bedrock ap-southeast-2 as the backup reasoning model.
+1. Tier 1 (Primary - Free): gemini-3.5-flash-lite via Google AI Studio for speed and zero cost.
+2. Tier 2 (Secondary - Free): gemini-3.8-flash via Google AI Studio, triggered automatically on quota, timeout, or schema failures.
+3. Tier 3 (Paid Backup - Haiku): global.anthropic.claude-haiku-5-5 via AWS Bedrock ap-southeast-2 as the backup reasoning model.
 
 ### Caching, Limits and Security
 

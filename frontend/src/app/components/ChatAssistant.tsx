@@ -18,6 +18,18 @@ interface ChatAssistantProps {
   embedded?: boolean;
 }
 
+function createChatMessage(
+  partial: Omit<ChatMessage, "id" | "timestamp">,
+  idOffset = 0
+): ChatMessage {
+  const now = Date.now();
+  return {
+    ...partial,
+    id: (now + idOffset).toString(),
+    timestamp: now,
+  };
+}
+
 export default function ChatAssistant({
   itinerary,
   selectedDates,
@@ -38,16 +50,23 @@ export default function ChatAssistant({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load messages from localStorage on mount
+  // Load messages from localStorage on mount asynchronously to avoid synchronous setState in effect
   useEffect(() => {
-    const saved = localStorage.getItem("chat_messages");
-    if (saved) {
-      try {
-        setMessages(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to load chat messages", e);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const saved = localStorage.getItem("chat_messages");
+      if (saved) {
+        try {
+          setMessages(JSON.parse(saved));
+        } catch (e) {
+          console.error("Failed to load chat messages", e);
+        }
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Save capped messages to localStorage when they change
@@ -101,12 +120,10 @@ export default function ChatAssistant({
     if (!inputValue.trim() || isLoading) return;
 
     const userMessageText = inputValue.trim();
-    const userMessage: ChatMessage = {
-      id: Date.now().toString(),
+    const userMessage = createChatMessage({
       role: "user",
       content: userMessageText,
-      timestamp: Date.now()
-    };
+    });
 
     setMessages(prev => [...prev, userMessage]);
     setInputValue("");
@@ -152,15 +169,16 @@ export default function ChatAssistant({
       const data = await response.json();
 
       if (data.success) {
-        const agentMessage: ChatMessage = {
-          id: (Date.now() + 1).toString(),
-          role: "agent",
-          content: data.message,
-          timestamp: Date.now(),
-          commands: data.commands || [],
-          provider: data.provider,
-          model: data.model
-        };
+        const agentMessage = createChatMessage(
+          {
+            role: "agent",
+            content: data.message,
+            commands: data.commands || [],
+            provider: data.provider,
+            model: data.model,
+          },
+          1
+        );
 
         setMessages(prev => [...prev, agentMessage]);
 
@@ -176,12 +194,13 @@ export default function ChatAssistant({
       }
     } catch (error) {
       console.error("Chat error:", error);
-      const errorMessage: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: "agent",
-        content: error instanceof Error ? error.message : "Sorry, I encountered an error. Please try again.",
-        timestamp: Date.now()
-      };
+      const errorMessage = createChatMessage(
+        {
+          role: "agent",
+          content: error instanceof Error ? error.message : "Sorry, I encountered an error. Please try again.",
+        },
+        1
+      );
       setMessages(prev => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
@@ -442,7 +461,7 @@ export default function ChatAssistant({
               {messages.length === 0 && (
                 <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-6">
                   <Sparkles size={32} className="mx-auto mb-3 text-blue-400" />
-                  <p className="font-semibold mb-1 text-gray-800 dark:text-white">Hi! I'm your interactive AI Copilot</p>
+                  <p className="font-semibold mb-1 text-gray-800 dark:text-white">Hi! I&apos;m your interactive AI Copilot</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400 px-4 mb-4">
                     I can modify your itinerary in real-time. Try asking me to add, remove, or swap items!
                   </p>

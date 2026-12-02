@@ -1,21 +1,25 @@
 /**
  * Google Analytics 4 (GA4) Utility
- * Measurement ID: G-0L78LPK5DK
  */
 
-export const GA_MEASUREMENT_ID = "G-0L78LPK5DK";
+export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_ID || "";
 
-// Global project identifier for this site
 const PROJECT_ID = "weekend_planner";
+
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
 
 /**
  * Log a custom event to GA4
  * @param action - Event name
  * @param params - Additional event parameters
  */
-export const trackEvent = (action: string, params: Record<string, any> = {}) => {
-  if (typeof window !== "undefined" && (window as any).gtag) {
-    (window as any).gtag("event", action, {
+export const trackEvent = (action: string, params: Record<string, unknown> = {}) => {
+  if (typeof window !== "undefined" && typeof window.gtag === "function") {
+    window.gtag("event", action, {
       project_id: PROJECT_ID,
       ...params,
     });
@@ -27,7 +31,7 @@ export const trackEvent = (action: string, params: Record<string, any> = {}) => 
  */
 export const trackGenerateItinerary = (region: string) => {
   trackEvent("generate_itinerary", {
-    region: region,
+    region,
   });
 };
 

@@ -2,9 +2,10 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { SSMClient, GetParametersByPathCommand } from "@aws-sdk/client-ssm";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import { loadAllStoredEvents, persistEventWithDedupe, isAppropriateEvent, findMatchingRecord } from '../shared/dedupe';
+import { loadAllStoredEvents, persistEventWithDedupe, isAppropriateEvent, findMatchingRecord, toAucklandDateKey } from '../shared/dedupe';
 import { sleep, fetchWithRetry, computeTwoWeekendRanges, cleanText } from '../shared/utils';
 import { mapToMacroRegion } from '../shared/regions';
+import { resolveWeekendOccurrences, isSkippedSampleImageUrl } from './eventfindaOccurrences';
 
 const ddbClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(ddbClient);
@@ -69,10 +70,16 @@ export const handler = async (event: any) => {
       { start: thisWeekend.saturday, end: thisWeekend.sunday, label: 'this weekend' },
       { start: nextWeekend.saturday, end: nextWeekend.sunday, label: 'next weekend' }
     ];
+    const validWeekendDates = new Set([
+      thisWeekend.saturday,
+      thisWeekend.sunday,
+      nextWeekend.saturday,
+      nextWeekend.sunday,
+    ]);
     
-    const fields = 'event:(id,name,description,url,datetime_start,datetime_end,location_summary,is_free,restrictions,admission_prices,images),image:(transforms),transform:(url,transformation_id)';
+    const fields = 'event:(id,name,description,url,datetime_start,datetime_end,location_summary,is_free,restrictions,admission_prices,images,sessions),image:(transforms),transform:(url,transformation_id),session:(datetime_start,datetime_end,is_cancelled)';
     
-    const allAucklandEvents: any[] = [];
+    const rawFetchedEntries: Array<{ item: any; range: { start: string; end: string } }> = [];
     const maxRows = 20;
 
     for (const range of weekendRanges) {
@@ -95,7 +102,9 @@ export const handler = async (event: any) => {
             const data: any = await response.json();
             const fetchedEvents = data.events || [];
             
-            allAucklandEvents.push(...fetchedEvents);
+            for (const item of fetchedEvents) {
+              rawFetchedEntries.push({ item, range: { start: range.start, end: range.end } });
+            }
             console.log(`Successfully fetched ${fetchedEvents.length} events for ${range.label}.`);
 
             if (fetchedEvents.length < maxRows) {
@@ -121,23 +130,29 @@ export const handler = async (event: any) => {
       }
     }
     
-    // Deduplicate fetched events by event ID in memory
-    const seenEventIds = new Set();
-    const uniqueAucklandEvents: any[] = [];
-    for (const item of allAucklandEvents) {
-      if (!item.id || seenEventIds.has(item.id)) continue;
-      seenEventIds.add(item.id);
-      uniqueAucklandEvents.push(item);
+    // Expand recurring/multi-day events into weekend-specific occurrences so each weekend day gets a queryable SK
+    const seenOccurrenceKeys = new Set<string>();
+    const expandedOccurrences: Array<{ item: any; occurrence: { datetimeStart: string; datetimeEnd?: string; occurrenceDate: string } }> = [];
+    let filteredOutCount = 0;
+
+    for (const entry of rawFetchedEntries) {
+      const { item, range } = entry;
+      if (!item?.id) continue;
+      if (!isAppropriateEvent(item)) {
+        filteredOutCount += 1;
+        continue;
+      }
+
+      const occurrences = resolveWeekendOccurrences(item, range, validWeekendDates);
+      for (const occurrence of occurrences) {
+        const key = `${item.id}#${occurrence.occurrenceDate}`;
+        if (seenOccurrenceKeys.has(key)) continue;
+        seenOccurrenceKeys.add(key);
+        expandedOccurrences.push({ item, occurrence });
+      }
     }
 
-    console.log(`Fetch complete. Total events retrieved: ${uniqueAucklandEvents.length}. Filtering and processing...`);
-
-    // Filter out inappropriate content before storing
-    const appropriateEvents = uniqueAucklandEvents.filter(item => isAppropriateEvent(item));
-    const filteredCount = uniqueAucklandEvents.length - appropriateEvents.length;
-    if (filteredCount > 0) {
-      console.log(`Filtered out ${filteredCount} inappropriate events.`);
-    }
+    console.log(`Fetch complete. Raw entries: ${rawFetchedEntries.length}, expanded weekend occurrences: ${expandedOccurrences.length}, filtered inappropriate: ${filteredOutCount}.`);
 
     const tableName = process.env.TABLE_NAME;
     if (!tableName) {
@@ -147,13 +162,20 @@ export const handler = async (event: any) => {
       start: thisWeekend.saturday,
       end: nextWeekend.sunday
     });
+
+    const processedImagesByEventId = new Map<string, { cloudfrontUrl: string; sourceImageUrl: string }>();
+    let skippedCachedCount = 0;
+    let persistedCount = 0;
     
-    for (const item of appropriateEvents) {
+    for (const { item, occurrence } of expandedOccurrences) {
       const sourceEventId = String(item.id);
 
-      // Check for an exact ID match in the database first.
+      // Match by both source_event_id and weekend occurrence date so multi-day/weekly events cache per day
       const alreadyStored = existingRecords.find(
-        (r) => r.source === 'eventfinda' && String(r.source_event_id) === sourceEventId
+        (r) =>
+          r.source === 'eventfinda' &&
+          String(r.source_event_id) === sourceEventId &&
+          toAucklandDateKey(r.datetime_start as string | undefined) === occurrence.occurrenceDate
       );
 
       // Extract the original image URL from the API payload to check if it has changed.
@@ -174,66 +196,86 @@ export const handler = async (event: any) => {
         }
       }
 
-      // Fast-path cache bypass: if the exact event is already stored and its image URL matches,
-      // we can completely skip it. This avoids redundant cost-parsing, region mapping,
-      // and expensive SQS/DynamoDB writes for identical static events on subsequent cron runs.
+      if (isSkippedSampleImageUrl(originalImageUrl)) {
+        console.log(`Skipping Eventfinda global sample image for event ${item.id}: ${originalImageUrl}`);
+        originalImageUrl = "";
+      }
+
       if (alreadyStored && (!originalImageUrl || alreadyStored.source_image_url === originalImageUrl)) {
-        console.log(`Event ${item.id} (${item.name}) already in database cache with matching image. Skipping processing and DB write.`);
+        if (alreadyStored.image_url) {
+          processedImagesByEventId.set(sourceEventId, {
+            cloudfrontUrl: String(alreadyStored.image_url),
+            sourceImageUrl: String(alreadyStored.source_image_url || originalImageUrl || ''),
+          });
+        }
+        skippedCachedCount += 1;
+        console.log(`Event ${item.id} (${item.name}) on ${occurrence.occurrenceDate} already in database cache. Skipping.`);
         continue;
       }
 
       const mappedRegion = mapToMacroRegion(item.location_summary || "");
       
-      // Look up cross-source duplicates if exact ID wasn't found in cache
+      // Look up cross-source duplicates if exact ID/date wasn't found in cache
       const existingMatch = alreadyStored || findMatchingRecord(existingRecords, {
         source: 'eventfinda',
         sourceEventId,
         name: item.name,
-        datetimeStart: item.datetime_start,
+        datetimeStart: occurrence.datetimeStart,
         mappedRegion,
         url: item.url,
         description: item.description,
       });
 
-      let cloudfrontUrl = existingMatch?.image_url || '';
+      const cachedInRun = processedImagesByEventId.get(sourceEventId);
+      let cloudfrontUrl = cachedInRun?.cloudfrontUrl || existingMatch?.image_url || '';
 
-      // Only download/upload image if it's new or missing
-      if (originalImageUrl && (!cloudfrontUrl || existingMatch?.source_image_url !== originalImageUrl)) {
+      // Download/upload image only once per event ID when missing or updated
+      if (
+        originalImageUrl &&
+        (!cloudfrontUrl || (cachedInRun ? cachedInRun.sourceImageUrl !== originalImageUrl : existingMatch?.source_image_url !== originalImageUrl))
+      ) {
         try {
             console.log(`Processing image for event ${item.id}: Downloading from ${originalImageUrl}`);
             if (!dryRun) {
               const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+              const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout covering both headers and body
+              let buffer: Buffer | null = null;
 
-              const imgResponse = await fetchWithRetry(originalImageUrl, {
-                headers: { 'User-Agent': 'Mozilla/5.0 (AucklandWeekendPlanner/1.0)' },
-                signal: controller.signal
-              });
-              
-              clearTimeout(timeoutId);
-              
-              if (imgResponse.ok) {
-                let arrayBuffer: any = await imgResponse.arrayBuffer();
-                let buffer: any = Buffer.from(arrayBuffer);
+              try {
+                const imgResponse = await fetchWithRetry(originalImageUrl, {
+                  headers: { 'User-Agent': 'Mozilla/5.0 (AucklandWeekendPlanner/1.0)' },
+                  signal: controller.signal
+                });
+
+                if (imgResponse.ok) {
+                  let arrayBuffer: ArrayBuffer | null = await imgResponse.arrayBuffer();
+                  buffer = Buffer.from(arrayBuffer);
+                  arrayBuffer = null;
+                } else {
+                  console.error(`Download failed for ${item.id}: ${imgResponse.status}`);
+                }
+              } finally {
+                clearTimeout(timeoutId);
+              }
+
+              if (buffer) {
                 const objectKey = `events/${item.id}.jpg`;
-                
                 await s3Client.send(new PutObjectCommand({
                   Bucket: imageBucketName,
                   Key: objectKey,
                   Body: buffer,
                   ContentType: 'image/jpeg',
                 }));
-                
+
                 cloudfrontUrl = `https://${cloudfrontDomain}/${objectKey}`;
-                // Goal 2: Clear memory explicitly for GC
-                (buffer as any) = null;
-                (arrayBuffer as any) = null;
-              } else {
-                console.error(`Download failed for ${item.id}: ${imgResponse.status}`);
+                processedImagesByEventId.set(sourceEventId, {
+                  cloudfrontUrl,
+                  sourceImageUrl: originalImageUrl,
+                });
+                buffer = null;
               }
-              
-              // Rate limiting / Anti-throttle
-              await sleep(1500); 
+
+              await sleep(1500);
             }
           } catch (err: any) {
             if (err.name === 'AbortError') {
@@ -242,7 +284,11 @@ export const handler = async (event: any) => {
               console.error(`Error processing image for ${item.id}:`, err);
             }
           }
-          await sleep(1500); // Increased sleep to prevent rate limiting/throttling
+        } else if (cloudfrontUrl && !cachedInRun) {
+          processedImagesByEventId.set(sourceEventId, {
+            cloudfrontUrl: String(cloudfrontUrl),
+            sourceImageUrl: originalImageUrl,
+          });
         }
 
       // Handle cost_text intelligently
@@ -281,8 +327,8 @@ export const handler = async (event: any) => {
         name: cleanText(item.name),
         description: cleanText(item.description, 200),
         url: item.url,
-        datetimeStart: cleanText(item.datetime_start),
-        datetimeEnd: item.datetime_end ? cleanText(item.datetime_end) : undefined,
+        datetimeStart: occurrence.datetimeStart,
+        datetimeEnd: occurrence.datetimeEnd,
         locationSummary: cleanText(item.location_summary || 'Unknown Location'),
         mappedRegion,
         isFree: item.is_free,
@@ -291,9 +337,15 @@ export const handler = async (event: any) => {
         costText: cleanText(costText),
         scrapedAt: new Date().toISOString(),
       }, { dryRun });
+      persistedCount += 1;
     }
     
-    console.log("Completed Cron job pre-warm successfully.");
+    console.log("Completed Cron job pre-warm successfully.", {
+      rawFetched: rawFetchedEntries.length,
+      expandedOccurrences: expandedOccurrences.length,
+      skippedCached: skippedCachedCount,
+      persisted: persistedCount,
+    });
     return { statusCode: 200, body: 'Pre-warming succeeded.' };
   } catch (error) {
     console.error("Cron Error", error);

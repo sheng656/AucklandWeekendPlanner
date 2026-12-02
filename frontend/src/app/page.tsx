@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { Compass, Calendar, CheckSquare, MessageCircle, ExternalLink } from "lucide-react";
 import WeatherWidget from "./components/WeatherWidget";
@@ -15,7 +15,7 @@ import { SOURCE_SITES } from "../lib/sourceUtils";
 import { usePlanner } from "../lib/usePlanner";
 import { useEvents } from "../lib/useEvents";
 import { executeAgentCommand } from "../lib/commandExecutor";
-import type { AgentCommand } from "../types";
+import type { AgentCommand, DayPlan, TimeSlot, Activity } from "../types";
 
 export default function Home() {
   const planner = usePlanner();
@@ -67,11 +67,13 @@ export default function Home() {
   };
 
   // Switch to events tab on mobile if user clicks placeholder to swap/add
-  useEffect(() => {
+  const [prevSwappingSlot, setPrevSwappingSlot] = useState(planner.swappingSlot);
+  if (planner.swappingSlot !== prevSwappingSlot) {
+    setPrevSwappingSlot(planner.swappingSlot);
     if (planner.swappingSlot && activeTab !== "events") {
       setActiveTab("events");
     }
-  }, [planner.swappingSlot]);
+  }
 
   // Handle agent commands
   const handleExecuteCommand = (command: AgentCommand) => {
@@ -192,9 +194,9 @@ export default function Home() {
           >
             {itinerary && (
               <span className="absolute top-1 right-2.5 min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
-                {itinerary.reduce((total: number, day: any) =>
-                  total + day.timeSlots.reduce((sTot: number, s: any) =>
-                    sTot + s.activities.filter((a: any) => !a.isEmptyPlaceholder).length, 0), 0)}
+                {itinerary.reduce((total: number, day: DayPlan) =>
+                  total + day.timeSlots.reduce((sTot: number, s: TimeSlot) =>
+                    sTot + s.activities.filter((a: Activity) => !a.isEmptyPlaceholder).length, 0), 0)}
               </span>
             )}
             <CheckSquare size={18} className={`transition-all duration-300 ${activeTab === "planner" ? "scale-110" : ""}`} />

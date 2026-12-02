@@ -1,3 +1,4 @@
+import { TextEncoder, TextDecoder } from 'util';
 import { buildDateFromParts, generateICS } from './ExportActions';
 import type { DayPlan } from '../../types';
 
@@ -5,9 +6,8 @@ describe('ExportActions logic', () => {
   beforeAll(() => {
     // Mock TextEncoder for jsdom
     if (typeof global.TextEncoder === 'undefined') {
-      const { TextEncoder, TextDecoder } = require('util');
       global.TextEncoder = TextEncoder;
-      global.TextDecoder = TextDecoder;
+      global.TextDecoder = TextDecoder as unknown as typeof global.TextDecoder;
     }
   });
 

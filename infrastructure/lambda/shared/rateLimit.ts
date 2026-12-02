@@ -41,6 +41,38 @@ export function getAucklandRateLimitWindow(reference = new Date()): { date: stri
   return { date, resetAt };
 }
 
+let cachedIpHashSalt: string | undefined = undefined;
+
+/**
+ * Fetch and cache IP_HASH_SALT from SSM Parameter Store, falling back to process.env
+ */
+export async function getIpHashSalt(): Promise<string> {
+  if (cachedIpHashSalt) return cachedIpHashSalt;
+  if (process.env.IP_HASH_SALT) {
+    cachedIpHashSalt = process.env.IP_HASH_SALT;
+    return cachedIpHashSalt;
+  }
+
+  try {
+    const ssmClient = new SSMClient({ region: process.env.AWS_REGION || 'ap-southeast-2' });
+    const response = await ssmClient.send(
+      new GetParameterCommand({
+        Name: '/AucklandPlanner/Config/IP_HASH_SALT',
+        WithDecryption: true,
+      })
+    );
+    cachedIpHashSalt = response.Parameter?.Value;
+  } catch (error) {
+    console.warn('[RateLimit] Unable to load IP_HASH_SALT from SSM:', error);
+  }
+
+  return cachedIpHashSalt || 'local-development-ip-salt';
+}
+
+export function setIpHashSalt(salt: string | undefined): void {
+  cachedIpHashSalt = salt;
+}
+
 /**
  * Check and increment rate limit for an IP address
  * Limit: 40 requests per IP per day
@@ -51,6 +83,7 @@ export async function checkRateLimit(
   ipAddress: string,
   reference = new Date()
 ): Promise<RateLimitResult> {
+  await getIpHashSalt();
   const { date, resetAt } = getAucklandRateLimitWindow(reference);
   const pk = `LIMIT#IP#${hashIP(ipAddress)}`;
   const sk = `DATE#${date}`;
@@ -254,8 +287,8 @@ export async function logMetric(
 /**
  * Hash IP address for GDPR-compliant logging
  */
-export function hashIP(ipAddress: string): string {
-  const salt = process.env.IP_HASH_SALT;
+export function hashIP(ipAddress: string, saltOverride?: string): string {
+  const salt = saltOverride || cachedIpHashSalt || process.env.IP_HASH_SALT;
   if (!salt && process.env.NODE_ENV === 'production') {
     throw new Error('IP_HASH_SALT must be configured in production');
   }

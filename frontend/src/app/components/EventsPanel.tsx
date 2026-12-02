@@ -3,9 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
-  Calendar,
   MapPin,
-  DollarSign,
   Clock,
   Tag,
   ChevronDown,
@@ -16,17 +14,18 @@ import {
   SlidersHorizontal,
   X,
   RotateCcw,
-  Sparkles,
   SearchX
 } from "lucide-react";
 import type { EventData, Region, SelectedDate, DayPlan } from "../../types";
 import { regionOptions } from "../../lib/constants";
 import { getSourceShortLabel, getSourceColor, getSourceHoverColor } from "../../lib/sourceUtils";
 import { formatEventDateTime } from "../../lib/dateUtils";
+import type { useEvents, CostFilter } from "../../lib/useEvents";
+import type { usePlanner } from "../../lib/usePlanner";
 
 interface EventsPanelProps {
-  eventsState: any;
-  plannerState: any;
+  eventsState: ReturnType<typeof useEvents>;
+  plannerState: ReturnType<typeof usePlanner>;
 }
 
 export default function EventsPanel({ eventsState, plannerState }: EventsPanelProps) {
@@ -57,12 +56,9 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
     setSwappingSlot,
     handleSelectEvent,
     handleManualAdd,
-    recommendedEvents,
     selectedDates,
     availableDates,
     region: preferenceRegions,
-    activeAddEventSelector,
-    setActiveAddEventSelector
   } = plannerState;
 
   const allAvailableDates = [
@@ -374,7 +370,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
             <div className="relative col-span-4 lg:col-span-1.5">
               <select
                 value={filters.cost}
-                onChange={(e) => setCost(e.target.value as any)}
+                onChange={(e) => setCost(e.target.value as CostFilter)}
                 className="w-full px-2 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 text-xs text-gray-600 dark:text-gray-300 focus:outline-none appearance-none cursor-pointer"
               >
                 {costList.map((c) => (

@@ -29,6 +29,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!frontend/.env.example
 
 # Node
 node_modules/

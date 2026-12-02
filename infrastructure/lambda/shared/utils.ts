@@ -153,8 +153,12 @@ export async function fetchWithRetry(
         // Don't retry on client errors (4xx)
         return response;
       }
-    } catch (err) {
+    } catch (err: any) {
       lastError = err;
+      const errMsg = `${err?.message || ''} ${err?.cause?.message || ''}`;
+      if (errMsg.includes('redirect count exceeded')) {
+        throw err;
+      }
       console.warn(`Retry ${i + 1}/${retries} for ${url} due to error:`, err);
     }
     await sleep(backoff * (i + 1));

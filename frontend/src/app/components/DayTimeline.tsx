@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import TimelineCard, { Activity } from "./TimelineCard";
-import { Sun, Coffee, Sunset, Moon, CloudSun, Trash2 } from "lucide-react";
+import { Sun, Coffee, Moon, CloudSun, Trash2 } from "lucide-react";
 import { weatherEmoji } from "./WeatherWidget";
 
 interface TimeSlot {

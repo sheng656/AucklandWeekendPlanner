@@ -99,70 +99,67 @@ function handleAddCommand(
   if (!slot) return;
 
   // 1. Search in otherEvents pool
-  let event: any = otherEvents.find((e) => String(e.id) === String(eventId));
+  let foundEvent: EventData | undefined = otherEvents.find((e) => String(e.id) === String(eventId));
   let inOther = true;
 
-  if (!event) {
+  if (!foundEvent) {
     // 2. Search in recommendedEvents pool
-    event = recommendedEvents.find((e) => String(e.id) === String(eventId));
+    foundEvent = recommendedEvents.find((e) => String(e.id) === String(eventId));
     inOther = false;
   }
 
   // 3. Search in the original itinerary activities in case it was there but skipped pools
-  if (!event) {
+  if (!foundEvent) {
     for (const d of itinerary) {
       for (const s of d.timeSlots) {
         for (const a of s.activities) {
           if (a.eventId && String(a.eventId) === String(eventId)) {
-            event = {
-              id: a.eventId,
+            foundEvent = {
+              id: String(a.eventId),
               name: a.title,
               description: a.description || "",
               location_summary: a.location || "",
               is_free: a.cost?.toLowerCase().includes("free") || false,
+              url: "",
+              datetime_start: "",
+              datetime_end: "",
+              image_url: "",
             };
             inOther = false;
             break;
           }
         }
-        if (event) break;
+        if (foundEvent) break;
       }
-      if (event) break;
+      if (foundEvent) break;
     }
   }
 
-  // Fallback: If still not found (custom LLM activity ID or missing data), construct a solid default card
-  if (!event) {
-    console.warn(`[CommandExecutor] Event with ID ${eventId} not found. Creating fallback card.`);
-    slot.activities[actIdx] = {
-      title: "Planned Activity",
-      time: slot.activities[actIdx]?.time || "",
-      cost: "",
-      description: "Added by your conversational planning assistant.",
-      location: "Auckland",
-      eventId: eventId,
-    };
+  // If event is not found in any event pool, skip gracefully without creating an invalid synthetic placeholder
+  if (!foundEvent) {
+    console.warn(`[CommandExecutor] Event with ID ${eventId} not found in available events. Skipping ADD command.`);
     return;
   }
 
   // Add event details to slot
   slot.activities[actIdx] = {
-    title: event.name,
+    title: foundEvent.name,
     time: slot.activities[actIdx]?.time || "",
-    cost: event.is_free ? "Free" : slot.activities[actIdx]?.cost || "",
-    description: event.description || "",
-    location: event.location_summary || "",
-    eventId: event.id,
+    cost: foundEvent.is_free ? "Free" : slot.activities[actIdx]?.cost || "",
+    description: foundEvent.description || "",
+    location: foundEvent.location_summary || "",
+    eventId: foundEvent.id,
   };
 
   // If the event was from otherEvents, move it to recommendedEvents
-  if (inOther && event) {
+  if (inOther) {
+    const eventToMove = foundEvent;
     setOtherEvents((prev) => prev.filter((e) => String(e.id) !== String(eventId)));
     setRecommendedEvents((prev) => {
       if (prev.some((e) => String(e.id) === String(eventId))) {
         return prev;
       }
-      return [...prev, event];
+      return [...prev, eventToMove];
     });
   }
 }

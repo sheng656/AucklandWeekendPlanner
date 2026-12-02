@@ -122,16 +122,33 @@ export async function handlePlanRequest(
   tableName: string
 ) {
   try {
+    const rawBody = event.body || '{}';
+    if (rawBody.length > 100_000) {
+      return {
+        statusCode: 413,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ success: false, error: 'Payload too large' })
+      };
+    }
+
     // Extract IP address for rate limiting
     const sourceIp = event.requestContext?.http?.sourceIp || 'unknown';
     
     // Check rate limit (40 requests per IP per day)
     const rateLimitCheck = await checkRateLimit(docClient, tableName, sourceIp);
     if (!rateLimitCheck.allowed) {
+      const retryAfterSeconds = Math.max(1, rateLimitCheck.resetAt - Math.floor(Date.now() / 1000));
       return {
         statusCode: 429,
-        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'Retry-After': String(retryAfterSeconds),
+          'X-RateLimit-Limit': String(rateLimitCheck.limit),
+          'X-RateLimit-Remaining': '0',
+          'X-RateLimit-Reset': String(rateLimitCheck.resetAt)
+        },
         body: JSON.stringify({
+          success: false,
           error: 'Rate limit exceeded',
           message: 'You have exceeded the maximum number of requests (40) for today. Please try again tomorrow.',
           resetAt: rateLimitCheck.resetAt
@@ -140,7 +157,16 @@ export async function handlePlanRequest(
     }
 
     // Parse request body
-    const body = JSON.parse(event.body || '{}');
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return {
+        statusCode: 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ success: false, error: 'Invalid JSON body' })
+      };
+    }
     const { audience, budget, selectedDates, tripDays, region, query: userQuery } = body;
     
     console.log("Plan request params:", { audience, budget, selectedDates, tripDays, region });
@@ -171,7 +197,6 @@ export async function handlePlanRequest(
         statusCode: 200,
         headers: { 
           'Content-Type': 'application/json', 
-          'Access-Control-Allow-Origin': '*',
           'X-Cache': 'HIT'
         },
         body: cachedResult
@@ -506,7 +531,6 @@ Each day: 4-6 activities across Morning, Lunch, Afternoon, Evening slots. Always
       statusCode: 200,
       headers: { 
         'Content-Type': 'application/json', 
-        'Access-Control-Allow-Origin': '*',
         'X-Cache': 'MISS',
         'X-Provider': llmResult.provider,
         'X-Model': llmResult.model
@@ -536,11 +560,10 @@ Each day: 4-6 activities across Morning, Lunch, Afternoon, Evening slots. Always
 
     return {
       statusCode: 500,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        error: 'Failed to generate itinerary',
-        message: error.message,
-        success: false
+        success: false,
+        error: 'Unable to generate itinerary. Please try again later.'
       })
     };
   }

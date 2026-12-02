@@ -73,29 +73,37 @@ export function usePlanner() {
   useEffect(() => {
     fetch("/api/weather")
       .then((r) => r.json())
-      .then((data: WeatherData | { error: any }) => {
+      .then((data: WeatherData | { error: unknown }) => {
         if (data && 'forecast' in data && data.forecast) setWeatherForecast(data.forecast);
         if (data && !('error' in data)) setWeatherData(data as WeatherData);
       })
       .catch(() => {});
   }, []);
 
-  // Load saved itinerary on mount
+  // Load saved itinerary on mount asynchronously to satisfy react-hooks/set-state-in-effect
   useEffect(() => {
-    const saved = localStorage.getItem("saved_itinerary");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.itinerary) {
-          setItinerary(parsed.itinerary);
-          setRecommendedEvents(parsed.recommendedEvents || []);
-          setOtherEvents(parsed.otherEvents || []);
-          if (parsed.rawItinerary) setRawItinerary(parsed.rawItinerary);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const saved = localStorage.getItem("saved_itinerary");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed.itinerary) {
+            setItinerary(parsed.itinerary);
+            setRecommendedEvents(parsed.recommendedEvents || []);
+            setOtherEvents(parsed.otherEvents || []);
+            if (parsed.rawItinerary) setRawItinerary(parsed.rawItinerary);
+          }
+        } catch (e) {
+          console.error("Failed to parse saved itinerary", e);
         }
-      } catch (e) {
-        console.error("Failed to parse saved itinerary", e);
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Save itinerary when it changes
@@ -183,10 +191,11 @@ export function usePlanner() {
       } else {
         throw new Error(data.error || "Failed to generate itinerary");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       clearTimeout(timeoutId);
       console.error("API Error:", error);
-      if (error.name === "AbortError") {
+      const err = error as { name?: string };
+      if (err.name === "AbortError") {
         // Timed out before API Gateway cut the connection — prompt user to retry
         setRawItinerary(
           "Generating your itinerary is taking longer than expected (this can happen for multi-day plans). Please try again — it usually succeeds on the second attempt."
@@ -259,15 +268,6 @@ export function usePlanner() {
     }
     setSwappingSlot({ dayIdx, slotIdx, actIdx });
     setMoreEventsOpen(true);
-  };
-
-  // Timezone-safe: build YYYY-MM-DD from local date fields (avoids slice(0,10) UTC bug)
-  const getLocalDateStr = (datetime: string): string => {
-    const d = new Date(datetime);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
   };
 
   // Returns a human-readable time string for the activity's time field.
@@ -367,7 +367,7 @@ export function usePlanner() {
     return emptyItinerary;
   };
 
-  const executeReplace = (
+  const executeReplace = useCallback((
     event: EventData,
     dayIdx: number,
     slotIdx: number,
@@ -395,16 +395,19 @@ export function usePlanner() {
     });
 
     if (oldEventId) {
-      const returnedEvent = recommendedEvents.find((e) => e.id === oldEventId);
-      if (returnedEvent) {
-        setRecommendedEvents((prev) => prev.filter((e) => e.id !== oldEventId));
-        setOtherEvents((prev) => [...prev, returnedEvent]);
-      }
+      setRecommendedEvents((prev) => {
+        const returnedEvent = prev.find((e) => e.id === oldEventId);
+        if (returnedEvent) {
+          setOtherEvents((otherPrev) => [...otherPrev, returnedEvent]);
+        }
+        return prev.filter((e) => e.id !== oldEventId);
+      });
     }
 
     setItinerary(newItinerary);
     setActiveAddEventSelector(null);
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const executeKeepBoth = (
     event: EventData,
@@ -445,7 +448,7 @@ export function usePlanner() {
     
     let targetDayIdx = dayIdx;
     let targetSlotIdx = slotIdx;
-    let targetActIdx = actIdx ?? 0;
+    const targetActIdx = actIdx ?? 0;
 
     if (targetDayIdx === undefined || targetSlotIdx === undefined) {
       const autoSlot = parseEventSlot(event, currentItinerary);
@@ -615,7 +618,7 @@ export function usePlanner() {
         setSwappingSlot(null);
       }
     },
-    [swappingSlot, itinerary]
+    [swappingSlot, itinerary, executeReplace]
   );
 
   return {

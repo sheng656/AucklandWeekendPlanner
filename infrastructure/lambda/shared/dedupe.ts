@@ -110,7 +110,15 @@ export function normalizeTitle(value?: string): string {
 
 export function toAucklandDateKey(value?: string): string {
   if (!value) return '';
-  
+
+  // Timezone-less wall-clock datetimes from NZ event feeds are already Auckland local time;
+  // parsing them via new Date() on a UTC Lambda would falsely shift evening events into the next day.
+  const wallClockMatch = value.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/);
+  if (wallClockMatch) {
+    const [, y, m, d] = wallClockMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+
   // Normalize YYYY-M-D to YYYY-MM-DD for standard Date parsing
   // This handles formats like "2026-5-16" which are common in some WP plugins
   let normalized = value;

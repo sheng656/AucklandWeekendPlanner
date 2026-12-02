@@ -1,29 +1,46 @@
 import { NextResponse } from 'next/server';
 
-// This proxy is primarily for local development to bypass CORS or when NEXT_PUBLIC_API_URL is not set
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    let apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL;
+    const apiUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
 
     if (!apiUrl) {
-      // Provide a mock response or error if backend is truly not configured
-      return NextResponse.json({ error: 'API_URL is not configured and no fallback is available.' }, { status: 500 });
+      return NextResponse.json({ error: 'API_URL is not configured.' }, { status: 503 });
     }
-    
-    // Ensure the full path is included
-    apiUrl = `${apiUrl.replace(/\/+$/, '')}/api/v2/plan`;
 
-    const response = await fetch(apiUrl, {
+    const contentLength = request.headers.get('content-length');
+    if (contentLength && parseInt(contentLength, 10) > 100_000) {
+      return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+    }
+
+    const body = await request.json();
+    const endpoint = `${apiUrl.replace(/\/+$/, '')}/api/v2/plan`;
+
+    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
+                     request.headers.get('x-real-ip');
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (clientIp) {
+      headers['X-Forwarded-For'] = clientIp;
+    }
+
+    const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(35_000),
     });
 
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
-  } catch (error) {
-    console.error('Proxy error:', error);
-    return NextResponse.json({ error: 'Failed to connect to backend API' }, { status: 500 });
+  } catch (error: unknown) {
+    console.error('Plan proxy error:', error);
+    const err = error as { name?: string };
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return NextResponse.json({ error: 'Backend request timed out' }, { status: 504 });
+    }
+    return NextResponse.json({ error: 'Failed to connect to backend API' }, { status: 502 });
   }
 }

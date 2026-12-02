@@ -1,6 +1,6 @@
 /**
  * LLM Provider Integration Module
- * Supports multi-tier fallback: Gemini 3.5 Flash-Lite → Gemini 3.7 Flash → Bedrock Claude
+ * Supports multi-tier fallback: Gemini 3.5 Flash-Lite → Gemini 3.8 Flash → Bedrock Claude
  */
 
 import { BedrockRuntimeClient, InvokeModelWithResponseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
@@ -118,7 +118,7 @@ class GoogleAIStudioProvider {
       clearTimeout(timeoutId);
       
       if (error.name === 'AbortError') {
-        throw new Error('Request timeout after 15 seconds');
+        throw new Error(`Request timeout after ${Math.round(timeoutMs / 1000)} seconds`);
       }
       throw error;
     }
@@ -131,7 +131,7 @@ class GoogleAIStudioProvider {
 
 class AWSBedrockProvider {
   private client: BedrockRuntimeClient;
-  private modelId = 'global.anthropic.claude-haiku-4-5-20251001-v1:0';
+  private modelId = 'global.anthropic.claude-haiku-5-5';
 
   constructor(region: string = 'ap-southeast-2') {
     this.client = new BedrockRuntimeClient({ region });
@@ -207,8 +207,8 @@ export class LLMFallbackChain {
   /**
    * Invoke LLM with automatic fallback chain:
    * 1. Gemini 3.5 Flash-Lite (free, fast)
-   * 2. Gemini 3.7 Flash (free, robust)
-   * 3. AWS Bedrock Claude 4.5 Haiku (paid, guaranteed)
+   * 2. Gemini 3.8 Flash (free, robust)
+   * 3. AWS Bedrock Claude Haiku 5.5 (paid, guaranteed)
    */
   async invoke(options: LLMInvokeOptions): Promise<LLMResponse> {
     const startTime = Date.now();
@@ -247,12 +247,12 @@ export class LLMFallbackChain {
       }
     }
 
-    // Tier 2: Gemini 3.7 Flash
+    // Tier 2: Gemini 3.8 Flash
     if (this.googleProvider) {
       try {
-        console.log('[LLM] Attempting Tier 2: Gemini 3.7 Flash');
+        console.log('[LLM] Attempting Tier 2: Gemini 3.8 Flash');
         // 18s: stronger model needs more time; 10s(T1) + 18s(T2) = 28s, safely within API GW 30s limit
-        const result = await this.googleProvider.invoke('gemini-3.7-flash', options, 18000);
+        const result = await this.googleProvider.invoke('gemini-3.8-flash', options, 18000);
         
         // Validate JSON if required
         if (options.responseFormat === 'json') {
@@ -266,7 +266,7 @@ export class LLMFallbackChain {
           success: true,
           content: result.content,
           provider: 'GoogleAIStudio',
-          model: 'gemini-3.7-flash',
+          model: 'gemini-3.8-flash',
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
           latencyMs,
@@ -279,9 +279,9 @@ export class LLMFallbackChain {
       }
     }
 
-    // Tier 3: AWS Bedrock Claude 4.5 Haiku (Ultimate Fallback)
+    // Tier 3: AWS Bedrock Claude Haiku 5.5 (Ultimate Fallback)
     try {
-      console.log('[LLM] Attempting Tier 3: AWS Bedrock Claude 4.5 Haiku');
+      console.log('[LLM] Attempting Tier 3: AWS Bedrock Claude Haiku 5.5');
       const result = await this.bedrockProvider.invoke(options);
       
       // Validate JSON if required
@@ -296,7 +296,7 @@ export class LLMFallbackChain {
         success: true,
         content: result.content,
         provider: 'AWSBedrock',
-        model: 'claude-4.5-haiku',
+        model: 'claude-haiku-5-5',
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         latencyMs,

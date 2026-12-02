@@ -184,4 +184,11 @@ describe('shared dedupe policy', () => {
     expect(isAppropriateEvent({ name: 'ab' })).toBe(false);
     expect(isAppropriateEvent({ name: 'Live Jazz at the Park' })).toBe(true);
   });
+
+  test('toAucklandDateKey preserves NZ wall-clock dates without shifting UTC+13 while converting Z timestamps', () => {
+    const { toAucklandDateKey } = require('../lambda/shared/dedupe');
+    expect(toAucklandDateKey('2026-12-05 18:00:00')).toBe('2026-12-05');
+    expect(toAucklandDateKey('2026-12-05T18:00:00')).toBe('2026-12-05');
+    expect(toAucklandDateKey('2026-12-05T18:00:00Z')).toBe('2026-12-06');
+  });
 });
