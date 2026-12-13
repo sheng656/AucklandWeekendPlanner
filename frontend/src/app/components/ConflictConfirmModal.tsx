@@ -2,7 +2,8 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ArrowRightLeft, Plus, X } from "lucide-react";
-import { useEffect } from "react";
+import { useRef } from "react";
+import { useDialogA11y } from "../../lib/useDialogA11y";
 
 interface ConflictConfirmModalProps {
   isOpen: boolean;
@@ -25,27 +26,8 @@ export default function ConflictConfirmModal({
   onKeepBoth,
   onCancel,
 }: ConflictConfirmModalProps) {
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onCancel]);
-
-  // Prevent background scroll
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(isOpen, onCancel, dialogRef);
 
   return (
     <AnimatePresence>
@@ -62,13 +44,16 @@ export default function ConflictConfirmModal({
 
           {/* Modal Container */}
           <motion.div
-            className="relative bg-white/95 dark:bg-slate-900/98 backdrop-blur-xl border border-white/20 dark:border-white/10 p-6 rounded-2xl max-w-md w-full mx-auto shadow-2xl flex flex-col items-center overflow-hidden"
+            ref={dialogRef}
+            tabIndex={-1}
+            className="relative bg-white/95 dark:bg-slate-900/98 backdrop-blur-xl border border-white/20 dark:border-white/10 p-6 rounded-2xl max-w-md w-full mx-auto shadow-2xl flex flex-col items-center overflow-hidden focus:outline-none"
             initial={{ scale: 0.9, y: 20, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
             transition={{ type: "spring", stiffness: 350, damping: 25 }}
             role="alertdialog"
             aria-modal="true"
+            aria-labelledby="conflict-modal-title"
           >
             {/* Close corner button */}
             <button
@@ -85,7 +70,7 @@ export default function ConflictConfirmModal({
             </div>
 
             {/* Header Title */}
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white leading-tight mb-2 text-center">
+            <h2 id="conflict-modal-title" className="text-lg font-bold text-gray-900 dark:text-white leading-tight mb-2 text-center">
               {title}
             </h2>
 

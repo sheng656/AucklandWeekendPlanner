@@ -1605,3 +1605,22 @@ body {
     background: rgba(59, 130, 246, 0.5);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer,
+  .animate-spin-once,
+  .animate-fade-in,
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -2,7 +2,8 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertTriangle, Trash2, HelpCircle, X } from "lucide-react";
-import { useEffect } from "react";
+import { useRef } from "react";
+import { useDialogA11y } from "../../lib/useDialogA11y";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -25,28 +26,8 @@ export default function ConfirmModal({
   onConfirm,
   onCancel
 }: ConfirmModalProps) {
-  
-  // Close modal on Escape key press
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onCancel]);
-
-  // Disable body scroll when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(isOpen, onCancel, dialogRef);
 
   const getIcon = () => {
     switch (variant) {
@@ -100,7 +81,9 @@ export default function ConfirmModal({
 
           {/* Modal Container */}
           <motion.div
-            className="relative bg-white/95 dark:bg-slate-900/98 backdrop-blur-xl border border-white/20 dark:border-white/10 p-6 rounded-2xl max-w-sm w-full mx-auto shadow-2xl flex flex-col items-center text-center overflow-hidden"
+            ref={dialogRef}
+            tabIndex={-1}
+            className="relative bg-white/95 dark:bg-slate-900/98 backdrop-blur-xl border border-white/20 dark:border-white/10 p-6 rounded-2xl max-w-sm w-full mx-auto shadow-2xl flex flex-col items-center text-center overflow-hidden focus:outline-none"
             initial={{ scale: 0.9, y: 20, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}

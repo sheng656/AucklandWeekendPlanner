@@ -174,7 +174,9 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
               />
               {filters.keyword && (
                 <button
+                  type="button"
                   onClick={() => setKeyword("")}
+                  aria-label="Clear search"
                   className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   <X size={12} />
@@ -454,7 +456,9 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setMobileFilterOpen(false)}
+                  aria-label="Close filters"
                   className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   <X size={18} />
@@ -659,6 +663,8 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                       <img
                         src={event.image_url || event.source_image_url}
                         alt={event.name}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                         onError={(e) => {
@@ -751,14 +757,17 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                       {/* Right: Add / Swap button */}
                       {swappingSlot ? (
                         <button
+                          type="button"
                           onClick={() => handleSelectEvent(event)}
                           className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-500 hover:bg-blue-600 text-white transition-all cursor-pointer shadow-sm hover:scale-105"
                           title="Swap this event into your timeline"
+                          aria-label={`Swap ${event.name} into timeline`}
                         >
                           <ArrowRightLeft size={13} />
                         </button>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => handleManualAdd(event)}
                           className={`h-7 px-2 rounded-full flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer hover:scale-105 ${
                             inTimeline
@@ -766,6 +775,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                               : "bg-gray-100 hover:bg-blue-500 hover:text-white dark:bg-white/10 dark:hover:bg-blue-600 text-gray-700 dark:text-gray-300"
                           }`}
                           title={inTimeline ? "Already in your timeline" : "Add to timeline"}
+                          aria-label={inTimeline ? `${event.name} already in timeline` : `Add ${event.name} to timeline`}
                         >
                           {inTimeline ? (
                             <>

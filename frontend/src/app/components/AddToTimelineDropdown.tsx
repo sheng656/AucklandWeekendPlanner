@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { X, Calendar, Clock, CalendarPlus } from "lucide-react";
 import type { DayPlan, EventData } from "../../types";
 import { formatEventDateTime } from "../../lib/dateUtils";
+import { useDialogA11y } from "../../lib/useDialogA11y";
 
 interface AddToTimelineDropdownProps {
   event: EventData;
@@ -21,6 +22,7 @@ export default function AddToTimelineDropdown({
   onClose,
 }: AddToTimelineDropdownProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(true, onClose, containerRef);
 
   // Close when clicking outside
   useEffect(() => {
@@ -45,9 +47,14 @@ export default function AddToTimelineDropdown({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm animate-fade-in">
       <div
         ref={containerRef}
-        className="w-full max-w-sm rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-white/20 dark:border-white/10 shadow-2xl p-5 relative overflow-hidden transform scale-100 transition-transform duration-200"
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-to-timeline-title"
+        className="w-full max-w-sm rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-white/20 dark:border-white/10 shadow-2xl p-5 relative overflow-hidden transform scale-100 transition-transform duration-200 focus:outline-none"
       >
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
           aria-label="Close"
@@ -55,7 +62,7 @@ export default function AddToTimelineDropdown({
           <X size={18} />
         </button>
 
-        <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-1 flex items-center gap-1.5 pr-6">
+        <h3 id="add-to-timeline-title" className="text-sm font-bold text-gray-800 dark:text-white mb-1 flex items-center gap-1.5 pr-6">
           <Calendar className="text-blue-500" size={16} />
           Add Event to Planner
         </h3>

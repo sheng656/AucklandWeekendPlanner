@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
 import { Compass, Calendar, CheckSquare, MessageCircle, ExternalLink } from "lucide-react";
 import WeatherWidget from "./components/WeatherWidget";
 import TimelinePanel from "./components/TimelinePanel";
@@ -89,6 +89,7 @@ export default function Home() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <main className="min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden mesh-bg font-sans flex flex-col pb-24 lg:pb-0">
       {/* ===== HEADER ===== */}
       <motion.header
@@ -168,8 +169,15 @@ export default function Home() {
         </div>
 
         {/* Floating Mobile Tab Bar */}
-        <nav className="fixed bottom-3 left-3 right-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl">
+        <nav
+          role="tablist"
+          aria-label="Mobile sections"
+          className="fixed bottom-3 left-3 right-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl"
+        >
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "events"}
             onClick={() => setActiveTab("events")}
             className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "events"
@@ -185,6 +193,9 @@ export default function Home() {
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "planner"}
             onClick={() => setActiveTab("planner")}
             className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "planner"
@@ -204,6 +215,9 @@ export default function Home() {
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "chat"}
             onClick={() => setActiveTab("chat")}
             className={`flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
               activeTab === "chat"
@@ -288,5 +302,6 @@ export default function Home() {
 
       <ScrollToTop />
     </main>
+    </MotionConfig>
   );
 }

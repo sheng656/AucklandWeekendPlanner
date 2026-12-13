@@ -3,6 +3,13 @@ import { trackGenerateItinerary } from "./gtag";
 import { computeTwoWeekendOptions, formatEventDateTime } from "./dateUtils";
 import type { Audience, Budget, SelectedDate, Region, DayPlan, EventData, WeatherForecast, WeatherData } from "../types";
 
+export type PlanErrorKind = "timeout" | "rateLimit" | "service";
+
+export interface PlanError {
+  kind: PlanErrorKind;
+  message: string;
+}
+
 const normalizeItineraryDates = (days: DayPlan[]): DayPlan[] => {
   return days.map((day) => {
     if (!day.date) return day;
@@ -31,6 +38,7 @@ export function usePlanner() {
   const [region, setRegion] = useState<Region[]>(["Central Auckland"]);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [planError, setPlanError] = useState<PlanError | null>(null);
 
   const [itinerary, setItineraryState] = useState<DayPlan[] | null>(null);
   const setItinerary = useCallback((val: DayPlan[] | null | ((prev: DayPlan[] | null) => DayPlan[] | null)) => {
@@ -144,6 +152,7 @@ export function usePlanner() {
   const handlePlanWeekend = async () => {
     trackGenerateItinerary(region.join(", "));
     setIsLoading(true);
+    setPlanError(null);
     setItinerary(null);
     setRawItinerary(null);
     setRecommendedEvents([]);
@@ -176,7 +185,17 @@ export function usePlanner() {
 
       clearTimeout(timeoutId);
 
-      if (!response.ok) throw new Error(`API error: ${response.status}`);
+      if (response.status === 429) {
+        setPlanError({
+          kind: "rateLimit",
+          message: "You've reached today's AI planning limit. Try again later or build your itinerary manually.",
+        });
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+      }
 
       const data = await response.json();
 
@@ -197,13 +216,15 @@ export function usePlanner() {
       const err = error as { name?: string };
       if (err.name === "AbortError") {
         // Timed out before API Gateway cut the connection — prompt user to retry
-        setRawItinerary(
-          "Generating your itinerary is taking longer than expected (this can happen for multi-day plans). Please try again — it usually succeeds on the second attempt."
-        );
+        setPlanError({
+          kind: "timeout",
+          message: "Generating your itinerary took longer than expected. Please try again — it usually succeeds on the second attempt.",
+        });
       } else {
-        setRawItinerary(
-          "We encountered an issue connecting to the planning service. Please try again in a moment."
-        );
+        setPlanError({
+          kind: "service",
+          message: "We couldn't reach the planning service right now. Please try again in a moment.",
+        });
       }
     } finally {
       setIsLoading(false);
@@ -212,6 +233,7 @@ export function usePlanner() {
 
 
   const handleReset = () => {
+    setPlanError(null);
     setItinerary(null);
     setRawItinerary(null);
     setRecommendedEvents([]);
@@ -221,6 +243,10 @@ export function usePlanner() {
     setActiveAddEventSelector(null);
     setPendingConflict(null);
   };
+
+  const clearPlanError = useCallback(() => {
+    setPlanError(null);
+  }, []);
 
   const handleRemoveActivity = (dayIdx: number, slotIdx: number, actIdx: number) => {
     if (!itinerary) return;
@@ -305,6 +331,7 @@ export function usePlanner() {
   };
 
   const createEmptyTimeline = (dates: SelectedDate[]): DayPlan[] => {
+    setPlanError(null);
     const emptyItinerary: DayPlan[] = dates.map((d) => ({
       dayName: d.dayName,
       date: d.date,
@@ -627,6 +654,9 @@ export function usePlanner() {
     selectedDates, toggleDate, availableDates,
     region, toggleRegion,
     isLoading,
+    planError,
+    clearPlanError,
+    retryPlan: handlePlanWeekend,
     itinerary, setItinerary,
     rawItinerary,
     recommendedEvents, setRecommendedEvents,

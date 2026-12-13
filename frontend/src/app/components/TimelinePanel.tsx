@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Loader2, Settings, RotateCcw, Calendar } from "lucide-react";
+import { Loader2, Settings, RotateCcw, Calendar, AlertTriangle, Clock, ShieldAlert } from "lucide-react";
 import PreferencePanel from "./PreferencePanel";
 import DayTimeline from "./DayTimeline";
 import ExportActions from "./ExportActions";
@@ -20,6 +20,9 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
     selectedDates, toggleDate, availableDates,
     region, toggleRegion,
     isLoading,
+    planError,
+    clearPlanError,
+    retryPlan,
     itinerary,
     recommendedEvents,
     swappingSlot,
@@ -81,8 +84,8 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
 
   return (
     <div className="flex flex-col h-full bg-white/40 dark:bg-slate-900/40 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl overflow-hidden shadow-xl">
-      {/* Header (only visible when in timeline/loading state) */}
-      {(itinerary || isLoading) && (
+      {/* Header (only visible when in timeline/loading/error state) */}
+      {(itinerary || isLoading || planError) && (
         <div className="p-4 border-b border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-gray-800 dark:text-white flex items-center gap-2">
@@ -103,6 +106,8 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
                   : "bg-white/50 border-gray-200 text-gray-500 hover:text-gray-700 dark:bg-slate-900/50 dark:border-white/10 dark:text-gray-400 dark:hover:text-gray-200"
               }`}
               title="Toggle Preferences"
+              aria-label="Toggle preferences"
+              aria-expanded={showPrefs}
             >
               <Settings size={16} className={showPrefs ? "animate-spin-once" : ""} />
             </button>
@@ -144,8 +149,67 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
           </div>
         )}
 
-        {/* Config Mode (Default State, no timeline and not loading) */}
-        {!isLoading && !itinerary && (
+        {/* Error State */}
+        {!isLoading && !itinerary && planError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                {planError.kind === "timeout" ? (
+                  <Clock className="w-4 h-4" />
+                ) : planError.kind === "rateLimit" ? (
+                  <ShieldAlert className="w-4 h-4" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4" />
+                )}
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white">
+                  {planError.kind === "timeout"
+                    ? "Planning Timed Out"
+                    : planError.kind === "rateLimit"
+                      ? "Daily Limit Reached"
+                      : "Unable to Generate Plan"}
+                </h3>
+                <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                  {planError.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {planError.kind !== "rateLimit" && (
+                <button
+                  type="button"
+                  onClick={retryPlan}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Try again
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearPlanError}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-white/10 bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 text-gray-700 dark:text-gray-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Change preferences
+              </button>
+              <button
+                type="button"
+                onClick={() => createEmptyTimeline(selectedDates)}
+                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline px-1.5 py-1 cursor-pointer"
+              >
+                Build manually →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Config Mode (Default State, no timeline, not loading, and no error) */}
+        {!isLoading && !itinerary && !planError && (
           <PreferencePanel
             audience={audience}
             setAudience={setAudience}

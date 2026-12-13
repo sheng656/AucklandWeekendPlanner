@@ -96,9 +96,11 @@ export default function DayTimeline({
             </div>
           )}
           <button
+            type="button"
             onClick={() => onRemoveDayClick(dayIndex)}
-            className="opacity-0 group-hover:opacity-100 transition-all duration-200 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
             title="Remove this day"
+            aria-label={`Remove ${day.dayName}`}
           >
             <Trash2 size={14} />
           </button>
