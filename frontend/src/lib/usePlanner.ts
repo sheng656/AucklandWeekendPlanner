@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { trackGenerateItinerary } from "./gtag";
 import { computeTwoWeekendOptions, formatEventDateTime } from "./dateUtils";
+import { decodePlan } from "./shareCodec";
 import type { Audience, Budget, SelectedDate, Region, DayPlan, EventData, WeatherForecast, WeatherData } from "../types";
 
 export type PlanErrorKind = "timeout" | "rateLimit" | "service";
@@ -74,6 +75,10 @@ export function usePlanner() {
   // State for removing a day timeline
   const [pendingRemoveDay, setPendingRemoveDay] = useState<number | null>(null);
 
+  // Shared itinerary state (read-only until user chooses "Save as my plan")
+  const [sharedItinerary, setSharedItinerary] = useState<DayPlan[] | null>(null);
+  const [pendingOverwriteConfirm, setPendingOverwriteConfirm] = useState(false);
+
   // Weather data for preference hints
   const [weatherForecast, setWeatherForecast] = useState<WeatherForecast[]>([]);
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
@@ -113,6 +118,61 @@ export function usePlanner() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Load shared plan from ?plan= query parameter without overwriting localStorage
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const planToken = params.get("plan");
+    if (!planToken) return;
+
+    void decodePlan(planToken).then((decoded) => {
+      if (!cancelled && decoded) {
+        setSharedItinerary(normalizeItineraryDates(decoded));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const clearShareQueryParam = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  const exitSharedView = useCallback(() => {
+    setSharedItinerary(null);
+    setPendingOverwriteConfirm(false);
+    clearShareQueryParam();
+  }, [clearShareQueryParam]);
+
+  const confirmOverwriteLocalPlan = useCallback(() => {
+    if (sharedItinerary) {
+      setItinerary(sharedItinerary);
+      setRawItinerary(null);
+      setRecommendedEvents([]);
+      setOtherEvents([]);
+    }
+    setSharedItinerary(null);
+    setPendingOverwriteConfirm(false);
+    clearShareQueryParam();
+  }, [sharedItinerary, setItinerary, clearShareQueryParam]);
+
+  const cancelOverwriteLocalPlan = useCallback(() => {
+    setPendingOverwriteConfirm(false);
+  }, []);
+
+  const saveSharedPlanAsMine = useCallback(() => {
+    if (!sharedItinerary) return;
+    if (itinerary && itinerary.length > 0) {
+      setPendingOverwriteConfirm(true);
+      return;
+    }
+    confirmOverwriteLocalPlan();
+  }, [sharedItinerary, itinerary, confirmOverwriteLocalPlan]);
 
   // Save itinerary when it changes
   useEffect(() => {
@@ -658,6 +718,14 @@ export function usePlanner() {
     clearPlanError,
     retryPlan: handlePlanWeekend,
     itinerary, setItinerary,
+    sharedItinerary,
+    isSharedView: sharedItinerary !== null,
+    hasLocalItinerary: Boolean(itinerary && itinerary.length > 0),
+    pendingOverwriteConfirm,
+    saveSharedPlanAsMine,
+    confirmOverwriteLocalPlan,
+    cancelOverwriteLocalPlan,
+    exitSharedView,
     rawItinerary,
     recommendedEvents, setRecommendedEvents,
     otherEvents, setOtherEvents,

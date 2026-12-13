@@ -1,5 +1,5 @@
 import { TextEncoder, TextDecoder } from 'util';
-import { buildDateFromParts, generateICS } from './ExportActions';
+import { buildDateFromParts, generateICS, generateShareText } from './ExportActions';
 import type { DayPlan } from '../../types';
 
 describe('ExportActions logic', () => {
@@ -68,6 +68,36 @@ describe('ExportActions logic', () => {
       expect(ics).toContain('UID:12345@aucklandplanner');
       expect(ics).toContain('END:VEVENT');
       expect(ics).toContain('END:VCALENDAR');
+    });
+  });
+
+  describe('generateShareText', () => {
+    it('includes shareable URL when provided', () => {
+      const plan: DayPlan[] = [
+        {
+          date: '2026-12-19',
+          dayName: 'Saturday',
+          timeSlots: [
+            {
+              period: 'Morning',
+              activities: [
+                {
+                  title: 'Auckland Zoo',
+                  time: '9:00 AM',
+                  cost: '$20',
+                  description: '',
+                  location: 'Western Springs',
+                  eventId: '12345',
+                },
+              ],
+            },
+          ],
+          estimatedTotal: '$20',
+        },
+      ];
+      const text = generateShareText(plan, 'https://weekend.sheng.nz/?plan=u.abc');
+      expect(text).toContain('Auckland Zoo');
+      expect(text).toContain('https://weekend.sheng.nz/?plan=u.abc');
     });
   });
 });

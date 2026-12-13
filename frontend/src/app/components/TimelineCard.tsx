@@ -26,11 +26,12 @@ interface TimelineCardProps {
   };
   isSwapping: boolean;
   isRainyDay?: boolean;
+  readOnly?: boolean;
   onSwapClick: () => void;
   onRemoveClick: () => void;
 }
 
-export default function TimelineCard({ activity, eventData, isSwapping, isRainyDay, onSwapClick, onRemoveClick }: TimelineCardProps) {
+export default function TimelineCard({ activity, eventData, isSwapping, isRainyDay, readOnly = false, onSwapClick, onRemoveClick }: TimelineCardProps) {
   // 1. Empty Placeholder State
   if (activity.isEmptyPlaceholder) {
     return (
@@ -113,26 +114,28 @@ export default function TimelineCard({ activity, eventData, isSwapping, isRainyD
             {activity.title}
           </h4>
           
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onSwapClick}
-              className="swap-button bg-blue-50 border-blue-100 text-blue-500 hover:bg-blue-100 hover:text-blue-600"
-              title="Swap this activity"
-              aria-label={`Swap ${activity.title}`}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onRemoveClick}
-              className="swap-button bg-red-50 border-red-100 text-red-400 hover:bg-red-100 hover:text-red-600"
-              title="Remove activity"
-              aria-label={`Remove ${activity.title}`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onSwapClick}
+                className="swap-button bg-blue-50 border-blue-100 text-blue-500 hover:bg-blue-100 hover:text-blue-600"
+                title="Swap this activity"
+                aria-label={`Swap ${activity.title}`}
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onRemoveClick}
+                className="swap-button bg-red-50 border-red-100 text-red-400 hover:bg-red-100 hover:text-red-600"
+                title="Remove activity"
+                aria-label={`Remove ${activity.title}`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         <p className="text-xs text-zinc-600 leading-relaxed mt-1 line-clamp-2">
@@ -145,13 +148,15 @@ export default function TimelineCard({ activity, eventData, isSwapping, isRainyD
               <CloudRain className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               Rain forecast — outdoor activity
             </span>
-            <button
-              type="button"
-              onClick={onSwapClick}
-              className="font-bold text-amber-700 hover:underline shrink-0 cursor-pointer"
-            >
-              Swap
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={onSwapClick}
+                className="font-bold text-amber-700 hover:underline shrink-0 cursor-pointer"
+              >
+                Swap
+              </button>
+            )}
           </div>
         )}
 

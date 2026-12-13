@@ -35,6 +35,7 @@ interface DayTimelineProps {
   weatherIcon?: string;
   weatherTemp?: string;
   isRainyDay?: boolean;
+  readOnly?: boolean;
   recommendedEvents: EventData[];
   swappingSlot: { dayIdx: number; slotIdx: number; actIdx: number } | null;
   onSwapClick: (dayIdx: number, slotIdx: number, actIdx: number) => void;
@@ -62,6 +63,7 @@ export default function DayTimeline({
   weatherIcon,
   weatherTemp,
   isRainyDay,
+  readOnly = false,
   recommendedEvents,
   swappingSlot,
   onSwapClick,
@@ -97,15 +99,17 @@ export default function DayTimeline({
               <span className="text-sm font-semibold text-zinc-600">{weatherTemp}</span>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => onRemoveDayClick(dayIndex)}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
-            title="Remove this day"
-            aria-label={`Remove ${day.dayName}`}
-          >
-            <Trash2 size={14} />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => onRemoveDayClick(dayIndex)}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
+              title="Remove this day"
+              aria-label={`Remove ${day.dayName}`}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -127,24 +131,29 @@ export default function DayTimeline({
             {/* Activity cards */}
             <div className="timeline-activities">
               {slot.activities.length === 0 ? (
-                <TimelineCard
-                  activity={{
-                    title: `Add ${slot.period} Activity`,
-                    time: slot.period,
-                    cost: "",
-                    description: "Click to choose an event for this time slot.",
-                    location: "",
-                    eventId: null,
-                    isEmptyPlaceholder: true,
-                  }}
-                  isSwapping={swappingSlot?.dayIdx === dayIndex && swappingSlot?.slotIdx === slotIdx}
-                  onSwapClick={() => onSwapClick(dayIndex, slotIdx, 0)}
-                  onRemoveClick={() => {}}
-                />
+                readOnly ? (
+                  <p className="text-xs text-zinc-400 italic py-2">Open time</p>
+                ) : (
+                  <TimelineCard
+                    activity={{
+                      title: `Add ${slot.period} Activity`,
+                      time: slot.period,
+                      cost: "",
+                      description: "Click to choose an event for this time slot.",
+                      location: "",
+                      eventId: null,
+                      isEmptyPlaceholder: true,
+                    }}
+                    isSwapping={swappingSlot?.dayIdx === dayIndex && swappingSlot?.slotIdx === slotIdx}
+                    onSwapClick={() => onSwapClick(dayIndex, slotIdx, 0)}
+                    onRemoveClick={() => {}}
+                  />
+                )
               ) : (
                 slot.activities.map((activity, actIdx) => {
                   const eventData = findEventData(activity.eventId);
-                  const isSwapping = swappingSlot?.dayIdx === dayIndex
+                  const isSwapping = !readOnly
+                    && swappingSlot?.dayIdx === dayIndex
                     && swappingSlot?.slotIdx === slotIdx
                     && swappingSlot?.actIdx === actIdx;
 
@@ -155,6 +164,7 @@ export default function DayTimeline({
                       eventData={eventData}
                       isSwapping={isSwapping}
                       isRainyDay={isRainyDay}
+                      readOnly={readOnly}
                       onSwapClick={() => onSwapClick(dayIndex, slotIdx, actIdx)}
                       onRemoveClick={() => onRemoveClick(dayIndex, slotIdx, actIdx)}
                     />

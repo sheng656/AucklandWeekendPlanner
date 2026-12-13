@@ -6,6 +6,7 @@ import { Loader2, Settings, RotateCcw, Calendar, AlertTriangle, Clock, ShieldAle
 import PreferencePanel from "./PreferencePanel";
 import DayTimeline from "./DayTimeline";
 import ExportActions from "./ExportActions";
+import SharedPlanBanner from "./SharedPlanBanner";
 import type { usePlanner } from "../../lib/usePlanner";
 import type { DayPlan, WeatherForecast } from "../../types";
 import { isRainyForecast } from "../../lib/eventTags";
@@ -25,6 +26,11 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
     clearPlanError,
     retryPlan,
     itinerary,
+    sharedItinerary,
+    isSharedView,
+    hasLocalItinerary,
+    saveSharedPlanAsMine,
+    exitSharedView,
     recommendedEvents,
     swappingSlot,
     weatherForecast,
@@ -36,12 +42,14 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
     createEmptyTimeline
   } = plannerState;
 
-  const [showPrefs, setShowPrefs] = useState(!itinerary);
+  const activePlan = isSharedView ? sharedItinerary : itinerary;
 
-  const [prevItinerary, setPrevItinerary] = useState(itinerary);
-  if (itinerary !== prevItinerary) {
-    setPrevItinerary(itinerary);
-    if (itinerary) {
+  const [showPrefs, setShowPrefs] = useState(!activePlan);
+
+  const [prevActivePlan, setPrevActivePlan] = useState(activePlan);
+  if (activePlan !== prevActivePlan) {
+    setPrevActivePlan(activePlan);
+    if (activePlan) {
       setShowPrefs(false);
     }
   }
@@ -91,7 +99,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
   return (
     <div className="flex flex-col h-full bg-white/40 dark:bg-slate-900/40 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl overflow-hidden shadow-xl">
       {/* Header (only visible when in timeline/loading/error state) */}
-      {(itinerary || isLoading || planError) && (
+      {(activePlan || isLoading || planError) && (
         <div className="p-4 border-b border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-gray-800 dark:text-white flex items-center gap-2">
@@ -99,11 +107,13 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
               Weekend Schedule
             </h2>
             <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
-              Review, edit, and export your personal weekend plans.
+              {isSharedView
+                ? "Shared weekend itinerary (read-only preview)."
+                : "Review, edit, and export your personal weekend plans."}
             </p>
           </div>
 
-          {!isLoading && itinerary && (
+          {!isLoading && !isSharedView && activePlan && (
             <button
               onClick={() => setShowPrefs(prev => !prev)}
               className={`p-2 rounded-xl border transition-all cursor-pointer ${
@@ -156,7 +166,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
         )}
 
         {/* Error State */}
-        {!isLoading && !itinerary && planError && (
+        {!isLoading && !activePlan && planError && (
           <div
             role="alert"
             className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-3"
@@ -215,7 +225,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
         )}
 
         {/* Config Mode (Default State, no timeline, not loading, and no error) */}
-        {!isLoading && !itinerary && !planError && (
+        {!isLoading && !activePlan && !planError && (
           <PreferencePanel
             audience={audience}
             setAudience={setAudience}
@@ -232,41 +242,51 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
           />
         )}
 
-        {/* Itinerary Mode (with collapsible preferences panel) */}
-        {!isLoading && itinerary && (
+        {/* Itinerary Mode (with collapsible preferences panel or shared banner) */}
+        {!isLoading && activePlan && (
           <div className="space-y-4">
-            <AnimatePresence>
-              {showPrefs && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="overflow-hidden"
-                >
-                  <div className="pb-3 border-b border-gray-100 dark:border-white/5">
-                    <PreferencePanel
-                      audience={audience}
-                      setAudience={setAudience}
-                      budget={budget}
-                      setBudget={setBudget}
-                      selectedDates={selectedDates}
-                      toggleDate={toggleDate}
-                      availableDates={availableDates}
-                      region={region}
-                      toggleRegion={toggleRegion}
-                      weatherForecast={weatherForecast}
-                      onGenerate={() => {
-                        handlePlanWeekend();
-                        setShowPrefs(false);
-                      }}
-                    />
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {isSharedView && (
+              <SharedPlanBanner
+                hasLocalItinerary={hasLocalItinerary}
+                onSaveAsMine={saveSharedPlanAsMine}
+                onExit={exitSharedView}
+              />
+            )}
+
+            {!isSharedView && (
+              <AnimatePresence>
+                {showPrefs && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="pb-3 border-b border-gray-100 dark:border-white/5">
+                      <PreferencePanel
+                        audience={audience}
+                        setAudience={setAudience}
+                        budget={budget}
+                        setBudget={setBudget}
+                        selectedDates={selectedDates}
+                        toggleDate={toggleDate}
+                        availableDates={availableDates}
+                        region={region}
+                        toggleRegion={toggleRegion}
+                        weatherForecast={weatherForecast}
+                        onGenerate={() => {
+                          handlePlanWeekend();
+                          setShowPrefs(false);
+                        }}
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
 
             <div className="space-y-4">
-              {[...itinerary]
+              {[...activePlan]
                 .sort((a: DayPlan, b: DayPlan) => {
                   const da = a.date ? new Date(a.date).getTime() : 0;
                   const db = b.date ? new Date(b.date).getTime() : 0;
@@ -278,10 +298,11 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
                     <DayTimeline
                       key={day.date || idx}
                       day={day}
-                      dayIndex={itinerary.indexOf(day)}
+                      dayIndex={activePlan.indexOf(day)}
                       weatherIcon={w.icon}
                       weatherTemp={w.temp}
                       isRainyDay={w.isRainy}
+                      readOnly={isSharedView}
                       recommendedEvents={recommendedEvents}
                       swappingSlot={swappingSlot}
                       onSwapClick={handleSwapClick}
@@ -296,16 +317,20 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
       </div>
 
       {/* Footer (Reset / Export actions, only when itinerary is active and not loading) */}
-      {!isLoading && itinerary && (
+      {!isLoading && activePlan && (
         <div className="p-4 border-t border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex items-center justify-between">
-          <button
-            onClick={handleReset}
-            className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-gray-200 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300 text-[11px] font-bold transition-all cursor-pointer"
-          >
-            <RotateCcw size={13} className="text-blue-500" />
-            Start Over
-          </button>
-          <ExportActions plan={itinerary} />
+          {!isSharedView ? (
+            <button
+              onClick={handleReset}
+              className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-gray-200 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300 text-[11px] font-bold transition-all cursor-pointer"
+            >
+              <RotateCcw size={13} className="text-blue-500" />
+              Start Over
+            </button>
+          ) : (
+            <div />
+          )}
+          <ExportActions plan={activePlan} />
         </div>
       )}
     </div>

@@ -75,6 +75,15 @@ export default function Home() {
     }
   }
 
+  // Switch to planner tab on mobile when opening a shared plan link
+  const [prevSharedView, setPrevSharedView] = useState(planner.isSharedView);
+  if (planner.isSharedView !== prevSharedView) {
+    setPrevSharedView(planner.isSharedView);
+    if (planner.isSharedView && activeTab !== "planner") {
+      setActiveTab("planner");
+    }
+  }
+
   // Handle agent commands
   const handleExecuteCommand = (command: AgentCommand) => {
     executeAgentCommand(
@@ -203,9 +212,9 @@ export default function Home() {
                 : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
             }`}
           >
-            {itinerary && (
+            {(planner.sharedItinerary ?? itinerary) && (
               <span className="absolute top-1 right-2.5 min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
-                {itinerary.reduce((total: number, day: DayPlan) =>
+                {(planner.sharedItinerary ?? itinerary)!.reduce((total: number, day: DayPlan) =>
                   total + day.timeSlots.reduce((sTot: number, s: TimeSlot) =>
                     sTot + s.activities.filter((a: Activity) => !a.isEmptyPlaceholder).length, 0), 0)}
               </span>
@@ -271,6 +280,20 @@ export default function Home() {
           cancelText="Keep It"
           onConfirm={planner.confirmRemoveDay}
           onCancel={planner.cancelRemoveDay}
+        />
+      )}
+
+      {/* 4. Overwrite Local Plan Confirmation Dialog (Shared Plan) */}
+      {planner.pendingOverwriteConfirm && (
+        <ConfirmModal
+          isOpen={true}
+          variant="warning"
+          title="Replace your saved plan?"
+          message="You already have a weekend plan saved on this device. Saving this shared plan will overwrite it."
+          confirmText="Replace My Plan"
+          cancelText="Keep Viewing Shared"
+          onConfirm={planner.confirmOverwriteLocalPlan}
+          onCancel={planner.cancelOverwriteLocalPlan}
         />
       )}
 

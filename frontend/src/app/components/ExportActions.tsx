@@ -4,6 +4,7 @@ import { CalendarPlus, Share2, Check } from "lucide-react";
 import { useState } from "react";
 
 import type { DayPlan } from "../../types";
+import { encodePlan, buildShareUrl } from "../../lib/shareCodec";
 
 interface ExportActionsProps {
   plan: DayPlan[];
@@ -196,7 +197,7 @@ export function generateICS(plan: DayPlan[]): string {
   return ics;
 }
 
-function generateShareText(plan: DayPlan[]): string {
+export function generateShareText(plan: DayPlan[], shareUrl?: string): string {
   let text = "🗓️ My Auckland Weekend Plan\n\n";
   for (const day of plan) {
     text += `📅 ${day.dayName}, ${day.date}\n`;
@@ -210,6 +211,9 @@ function generateShareText(plan: DayPlan[]): string {
       text += `  💰 ${day.estimatedTotal}\n`;
     }
     text += "\n";
+  }
+  if (shareUrl) {
+    text += `View & save this plan: ${shareUrl}\n\n`;
   }
   text += "Made with Auckland Weekend Planner ✨";
   return text;
@@ -234,13 +238,22 @@ export default function ExportActions({ plan }: ExportActionsProps) {
   };
 
   const handleShare = async () => {
-    const shareText = generateShareText(plan);
+    let shareUrl: string | undefined;
+    try {
+      const encoded = await encodePlan(plan);
+      shareUrl = buildShareUrl(encoded);
+    } catch {
+      shareUrl = undefined;
+    }
+
+    const shareText = generateShareText(plan, shareUrl);
 
     if (navigator.share) {
       try {
         await navigator.share({
           title: "My Auckland Weekend Plan",
           text: shareText,
+          ...(shareUrl ? { url: shareUrl } : {}),
         });
         return;
       } catch {
