@@ -1,15 +1,24 @@
 import { SelectedDate } from "../types";
+import { getHolidayName } from "./holidays";
 
 export interface WeekendOptions {
   thisWeekend: SelectedDate[];
   nextWeekend: SelectedDate[];
 }
 
+const FULL_WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
 /**
- * Computes the concrete dates and labels for this weekend and next weekend.
- * On Monday-Friday, shows both Saturday and Sunday for this and next weekend.
- * On Saturday, shows "Today (Sat)" and "Tomorrow (Sun)" for this weekend, and Sat/Sun for next weekend.
- * On Sunday, shows "Today (Sun)" for this weekend, and Sat/Sun for next weekend.
+ * Computes concrete dates and labels for this weekend and next weekend,
+ * automatically widening long weekends to include adjacent NZ public holidays (Fri/Mon/Tue).
  */
 export function computeTwoWeekendOptions(reference = new Date()): WeekendOptions {
   // Use Auckland timezone if possible, or fall back to system local
@@ -37,69 +46,68 @@ export function computeTwoWeekendOptions(reference = new Date()): WeekendOptions
   };
 
   const formatLabel = (d: Date): string => {
-    const weekday = d.toLocaleDateString("en-US", { weekday: "short" }); // "Sat", "Sun"
-    const month = d.toLocaleDateString("en-US", { month: "short" }); // "May"
+    const weekday = d.toLocaleDateString("en-US", { weekday: "short" });
+    const month = d.toLocaleDateString("en-US", { month: "short" });
     const dateNum = d.getDate();
     return `${weekday} ${month} ${dateNum}`;
   };
 
-  const thisWeekend: SelectedDate[] = [];
-  const nextWeekend: SelectedDate[] = [];
+  const buildOption = (offset: number): SelectedDate => {
+    const d = getLocalDateOffset(offset);
+    const iso = formatIso(d);
+    const baseLabel = formatLabel(d);
+    const label =
+      offset === 0
+        ? `Today (${baseLabel})`
+        : offset === 1
+          ? `Tomorrow (${baseLabel})`
+          : baseLabel;
+    const holidayName = getHolidayName(iso);
+    return {
+      date: iso,
+      dayName: FULL_WEEKDAYS[d.getDay()],
+      label,
+      ...(holidayName ? { holidayName } : {}),
+    };
+  };
 
-  if (day === 0) {
-    // Sunday: Only Sunday today is available for this weekend.
-    const sun = getLocalDateOffset(0);
-    thisWeekend.push({
-      date: formatIso(sun),
-      dayName: "Sunday",
-      label: `Today (${formatLabel(sun)})`,
-    });
-  } else if (day === 6) {
-    // Saturday: Today (Sat) and Tomorrow (Sun)
-    const sat = getLocalDateOffset(0);
-    const sun = getLocalDateOffset(1);
-    thisWeekend.push({
-      date: formatIso(sat),
-      dayName: "Saturday",
-      label: `Today (${formatLabel(sat)})`,
-    });
-    thisWeekend.push({
-      date: formatIso(sun),
-      dayName: "Sunday",
-      label: `Tomorrow (${formatLabel(sun)})`,
-    });
-  } else {
-    // Monday to Friday: Coming Sat and Coming Sun
-    const daysUntilSat = 6 - day;
-    const sat = getLocalDateOffset(daysUntilSat);
-    const sun = getLocalDateOffset(daysUntilSat + 1);
-    thisWeekend.push({
-      date: formatIso(sat),
-      dayName: "Saturday",
-      label: formatLabel(sat),
-    });
-    thisWeekend.push({
-      date: formatIso(sun),
-      dayName: "Sunday",
-      label: formatLabel(sun),
-    });
-  }
+  const buildBlock = (satOffset: number, includeSaturday: boolean): SelectedDate[] => {
+    const block: SelectedDate[] = [];
 
-  // Next weekend is always Saturday and Sunday after "this Saturday"
-  const baseSatOffset = day === 0 ? 6 : (6 - day) + 7;
-  const nextSat = getLocalDateOffset(baseSatOffset);
-  const nextSun = getLocalDateOffset(baseSatOffset + 1);
+    // Include Friday holiday before the weekend if it hasn't passed yet
+    const friOffset = satOffset - 1;
+    if (friOffset >= 0) {
+      const friIso = formatIso(getLocalDateOffset(friOffset));
+      if (getHolidayName(friIso)) {
+        block.push(buildOption(friOffset));
+      }
+    }
 
-  nextWeekend.push({
-    date: formatIso(nextSat),
-    dayName: "Saturday",
-    label: formatLabel(nextSat),
-  });
-  nextWeekend.push({
-    date: formatIso(nextSun),
-    dayName: "Sunday",
-    label: formatLabel(nextSun),
-  });
+    if (includeSaturday) {
+      block.push(buildOption(satOffset));
+    }
+    block.push(buildOption(satOffset + 1));
+
+    // Include Monday (and Tuesday if Monday is also a holiday, e.g. Dec 27-28 2027)
+    const monOffset = satOffset + 2;
+    const monIso = formatIso(getLocalDateOffset(monOffset));
+    if (getHolidayName(monIso)) {
+      block.push(buildOption(monOffset));
+      const tueOffset = satOffset + 3;
+      const tueIso = formatIso(getLocalDateOffset(tueOffset));
+      if (getHolidayName(tueIso)) {
+        block.push(buildOption(tueOffset));
+      }
+    }
+
+    return block;
+  };
+
+  const thisSatOffset = day === 0 ? -1 : 6 - day;
+  const nextSatOffset = day === 0 ? 6 : 6 - day + 7;
+
+  const thisWeekend = buildBlock(thisSatOffset, day !== 0);
+  const nextWeekend = buildBlock(nextSatOffset, true);
 
   return { thisWeekend, nextWeekend };
 }

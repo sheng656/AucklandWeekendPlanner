@@ -34,6 +34,19 @@ describe('ExportActions logic', () => {
       expect(may3.getHours()).toBe(10);
       expect(may3.getMinutes()).toBe(15);
     });
+
+    it('rolls year forward across New Year when planned in December', () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-20T00:00:00Z'));
+      try {
+        const jan2 = buildDateFromParts('January 2', '11:00 AM');
+        expect(jan2.getFullYear()).toBe(2027);
+        expect(jan2.getMonth()).toBe(0);
+        expect(jan2.getDate()).toBe(2);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('generateICS', () => {

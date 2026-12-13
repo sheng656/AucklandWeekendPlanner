@@ -22,17 +22,12 @@ export const handler = async (event: any) => {
       throw new Error('TABLE_NAME is required');
     }
 
-    const { thisWeekend, nextWeekend } = computeTwoWeekendRanges();
-    const targetDates = new Set([
-      thisWeekend.saturday,
-      thisWeekend.sunday,
-      nextWeekend.saturday,
-      nextWeekend.sunday
-    ]);
+    const { dates, start, end } = computeTwoWeekendRanges();
+    const targetDates = new Set(dates);
 
     const existingRecords = await loadAllStoredEvents(docClient, tableName, {
-      start: thisWeekend.saturday,
-      end: nextWeekend.sunday
+      start,
+      end,
     });
 
     // Fetch recent events from Auckland for Kids WP API (Increased to 60 events)

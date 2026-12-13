@@ -1,6 +1,8 @@
 /**
  * Decodes common HTML entities found in scraped content
  */
+import { getHolidayName } from './holidays';
+
 export function decodeHtmlEntities(text: string): string {
   return text
     .replace(/&#x2B;/g, '+')
@@ -89,19 +91,21 @@ export function computeUpcomingWeekendRange(reference = new Date()): WeekendRang
 export interface TwoWeekendRange {
   thisWeekend: { saturday: string; sunday: string };
   nextWeekend: { saturday: string; sunday: string };
+  /** Sorted unique ISO dates including adjacent NZ public holidays (Fri before / Mon-Tue after). */
+  dates: string[];
+  start: string;
+  end: string;
+  ranges: Array<{ start: string; end: string; label: string }>;
 }
 
 /**
- * Computes exactly two weekends (this weekend and next weekend) for Auckland timezone.
- * Returns ISO dates (YYYY-MM-DD).
- * Business logic: on Monday-Friday, returns the coming Saturday/Sunday and the following Saturday/Sunday.
- * On Saturday, returns today/tomorrow and next weekend.
- * On Sunday, returns yesterday/today and next weekend.
+ * Computes two upcoming weekends plus adjacent NZ public holidays for Auckland timezone.
+ * Preserves thisWeekend/nextWeekend Saturday & Sunday fields for backwards compatibility.
  */
 export function computeTwoWeekendRanges(reference = new Date()): TwoWeekendRange {
   const nowInNz = new Date(reference.toLocaleString('en-US', { timeZone: 'Pacific/Auckland' }));
   const day = nowInNz.getDay();
-  
+
   // Sunday is day 0, Monday is 1, ..., Saturday is 6.
   // If today is Sunday, this weekend's Saturday was yesterday (-1).
   // Otherwise, this weekend's Saturday is 6 - day.
@@ -120,15 +124,51 @@ export function computeTwoWeekendRanges(reference = new Date()): TwoWeekendRange
     return `${y}-${m}-${dd}`;
   };
 
+  const buildLongWeekendBlock = (satOffset: number): string[] => {
+    const block: string[] = [];
+    const fri = format(getLocalDateOffset(satOffset - 1));
+    const sat = format(getLocalDateOffset(satOffset));
+    const sun = format(getLocalDateOffset(satOffset + 1));
+    const mon = format(getLocalDateOffset(satOffset + 2));
+    const tue = format(getLocalDateOffset(satOffset + 3));
+
+    if (getHolidayName(fri)) block.push(fri);
+    block.push(sat, sun);
+    if (getHolidayName(mon)) {
+      block.push(mon);
+      // Include Tuesday observed holiday when Monday is also a holiday (e.g. Dec 27-28, 2027)
+      if (getHolidayName(tue)) {
+        block.push(tue);
+      }
+    }
+    return block;
+  };
+
+  const thisSat = format(getLocalDateOffset(daysUntilThisSat));
+  const thisSun = format(getLocalDateOffset(daysUntilThisSat + 1));
+  const nextSat = format(getLocalDateOffset(daysUntilThisSat + 7));
+  const nextSun = format(getLocalDateOffset(daysUntilThisSat + 8));
+
+  const thisBlock = buildLongWeekendBlock(daysUntilThisSat);
+  const nextBlock = buildLongWeekendBlock(daysUntilThisSat + 7);
+  const dates = Array.from(new Set([...thisBlock, ...nextBlock])).sort();
+
   return {
     thisWeekend: {
-      saturday: format(getLocalDateOffset(daysUntilThisSat)),
-      sunday: format(getLocalDateOffset(daysUntilThisSat + 1))
+      saturday: thisSat,
+      sunday: thisSun,
     },
     nextWeekend: {
-      saturday: format(getLocalDateOffset(daysUntilThisSat + 7)),
-      sunday: format(getLocalDateOffset(daysUntilThisSat + 8))
-    }
+      saturday: nextSat,
+      sunday: nextSun,
+    },
+    dates,
+    start: dates[0],
+    end: dates[dates.length - 1],
+    ranges: [
+      { start: thisBlock[0], end: thisBlock[thisBlock.length - 1], label: 'this weekend' },
+      { start: nextBlock[0], end: nextBlock[nextBlock.length - 1], label: 'next weekend' },
+    ],
   };
 }
 

@@ -2,8 +2,9 @@ export type Audience = "Couples" | "Friends" | "Family" | "Solo";
 export type Budget = "Free" | "Low" | "Medium" | "High";
 export interface SelectedDate {
   date: string;       // ISO "YYYY-MM-DD"
-  dayName: string;    // "Saturday" or "Sunday"
+  dayName: string;    // "Saturday" or "Sunday" or public holiday weekday
   label: string;      // "Sat May 24" (for display)
+  holidayName?: string;
 }
 export type Region =
   | "Central Auckland"

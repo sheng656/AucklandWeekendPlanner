@@ -65,17 +65,9 @@ export const handler = async (event: any) => {
     
     const eventsToStore = [];
     
-    const { thisWeekend, nextWeekend } = computeTwoWeekendRanges();
-    const weekendRanges = [
-      { start: thisWeekend.saturday, end: thisWeekend.sunday, label: 'this weekend' },
-      { start: nextWeekend.saturday, end: nextWeekend.sunday, label: 'next weekend' }
-    ];
-    const validWeekendDates = new Set([
-      thisWeekend.saturday,
-      thisWeekend.sunday,
-      nextWeekend.saturday,
-      nextWeekend.sunday,
-    ]);
+    const { ranges, dates, start, end } = computeTwoWeekendRanges();
+    const weekendRanges = ranges;
+    const validWeekendDates = new Set(dates);
     
     const fields = 'event:(id,name,description,url,datetime_start,datetime_end,location_summary,is_free,restrictions,admission_prices,images,sessions),image:(transforms),transform:(url,transformation_id),session:(datetime_start,datetime_end,is_cancelled)';
     
@@ -159,8 +151,8 @@ export const handler = async (event: any) => {
       throw new Error('TABLE_NAME is required');
     }
     const existingRecords = await loadAllStoredEvents(docClient, tableName, {
-      start: thisWeekend.saturday,
-      end: nextWeekend.sunday
+      start,
+      end,
     });
 
     const processedImagesByEventId = new Map<string, { cloudfrontUrl: string; sourceImageUrl: string }>();

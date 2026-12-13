@@ -3,6 +3,7 @@ import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import { LLMFallbackChain } from '../shared/llm';
 import { checkRateLimit, generateCacheKey, getCachedData, setCachedData, logMetric, hashIP } from '../shared/rateLimit';
 import { computeUpcomingWeekendRange } from '../shared/utils';
+import { getHolidayName } from '../shared/holidays';
 
 // In-memory cache for SSM parameters
 let cachedGeminiKey: string | null = null;
@@ -309,7 +310,7 @@ export async function handlePlanRequest(
 
     // Build prompt
     const eventsContext = filteredContextEvents.length > 0 
-      ? `AVAILABLE AUCKLAND EVENTS THIS WEEKEND:\n` + filteredContextEvents.map((e: any) => {
+      ? `AVAILABLE AUCKLAND EVENTS FOR SELECTED DATES:\n` + filteredContextEvents.map((e: any) => {
           const shortDesc = e.description ? e.description.substring(0, 150).replace(/\n/g, ' ') + '...' : 'No description';
           const regionLabel = e.mapped_region || "Unknown";
           const sourceLabel = e.source || (e.seenInSources && e.seenInSources[0]) || 'general';
@@ -347,10 +348,12 @@ General priorities: parks, museums, markets, outdoor activities, and child-frien
       const parts = d.split('-');
       const parsedD = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
       const dayOfWeekName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][parsedD.getUTCDay()];
-      dayInstruction += `- Entry ${idx + 1}: "dayName" must be "${dayOfWeekName}", "date" must be "${humanStr}".\n`;
+      const holidayName = getHolidayName(d);
+      const holidayNote = holidayName ? ` (NZ Public Holiday: ${holidayName})` : '';
+      dayInstruction += `- Entry ${idx + 1}: "dayName" must be "${dayOfWeekName}", "date" must be "${humanStr}"${holidayNote}.\n`;
     });
     
-    const prompt = `You are an experienced Auckland weekend planner AI assistant. Your task is to create a detailed, personalized weekend itinerary.
+    const prompt = `You are an experienced Auckland trip planner AI assistant. Your task is to create a detailed, personalized itinerary for the selected dates.
 
 ${eventsContext}
 

@@ -347,7 +347,14 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                         onChange={() => toggleDate(d.date)}
                         className="rounded text-blue-500 focus:ring-blue-400 w-3.5 h-3.5"
                       />
-                      {d.dayName} ({d.label})
+                      <span className="flex flex-col leading-tight">
+                        <span>{d.dayName} ({d.label})</span>
+                        {d.holidayName && (
+                          <span className="text-[9px] font-semibold text-rose-600 dark:text-rose-400">
+                            🎉 {d.holidayName}
+                          </span>
+                        )}
+                      </span>
                     </label>
                   ))}
                   {allAvailableDates.length === 0 && (
@@ -563,7 +570,12 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                             : "bg-gray-50 dark:bg-slate-800/60 border-gray-200 dark:border-white/5 text-gray-700 dark:text-gray-300"
                         }`}
                       >
-                        {d.dayName} ({d.label})
+                        <div>{d.dayName} ({d.label})</div>
+                        {d.holidayName && (
+                          <div className={`text-[10px] font-semibold mt-0.5 ${isSelected ? "text-amber-100" : "text-rose-600 dark:text-rose-400"}`}>
+                            🎉 {d.holidayName}
+                          </div>
+                        )}
                       </button>
                     );
                   })}

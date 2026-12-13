@@ -109,14 +109,21 @@ export default function PreferencePanel({
                   className={isSelected ? choicePillActive : choicePill}
                 >
                   <div className="flex items-center gap-1 justify-center">
-                    <span className="text-[11px] font-semibold">{o.label}</span>
-                    <span className={`text-[8px] uppercase tracking-wider px-1 py-0.5 rounded font-bold ${
-                      isSelected ? "bg-white/20 text-white" : "bg-black/5 dark:bg-white/10 text-zinc-400 dark:text-zinc-500"
-                    }`}>
-                      {isThisWeekend ? "This Wknd" : "Next Wknd"}
-                    </span>
-                  </div>
-                  {hint && (
+                      <span className="text-[11px] font-semibold">{o.label}</span>
+                      <span className={`text-[8px] uppercase tracking-wider px-1 py-0.5 rounded font-bold ${
+                        isSelected ? "bg-white/20 text-white" : "bg-black/5 dark:bg-white/10 text-zinc-400 dark:text-zinc-500"
+                      }`}>
+                        {isThisWeekend ? "This Wknd" : "Next Wknd"}
+                      </span>
+                    </div>
+                    {o.holidayName && (
+                      <span className={`block text-[9px] font-semibold truncate mt-0.5 ${
+                        isSelected ? "text-amber-100" : "text-rose-600 dark:text-rose-400"
+                      }`}>
+                        🎉 {o.holidayName}
+                      </span>
+                    )}
+                    {hint && (
                     <span className="weather-hint mt-0.5">
                       <span className="text-xs">{weatherEmoji(hint.icon)}</span>
                       <span className="text-[9px] ml-0.5">{hint.temp}</span>

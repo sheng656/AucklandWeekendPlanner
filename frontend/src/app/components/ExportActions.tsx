@@ -25,6 +25,14 @@ export function buildDateFromParts(dateStr: string, timeStr: string): Date {
     jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11
   };
 
+  const resolveYearForMonth = (monthIndex: number): number => {
+    // Handle late-December itineraries extending into early January
+    if (now.getMonth() >= 10 && monthIndex <= 1) {
+      return year + 1;
+    }
+    return year;
+  };
+
   let baseDate: Date | null = null;
 
   // 1) Keywords
@@ -40,13 +48,15 @@ export function buildDateFromParts(dateStr: string, timeStr: string): Date {
       const mon = m1[1].toLowerCase();
       const dayNum = parseInt(m1[2], 10);
       if (months.hasOwnProperty(mon) && dayNum >= 1 && dayNum <= 31) {
-        baseDate = new Date(year, months[mon], dayNum);
+        const monIdx = months[mon];
+        baseDate = new Date(resolveYearForMonth(monIdx), monIdx, dayNum);
       }
     } else if (m2) {
       const dayNum = parseInt(m2[1], 10);
       const mon = m2[2].toLowerCase();
       if (months.hasOwnProperty(mon) && dayNum >= 1 && dayNum <= 31) {
-        baseDate = new Date(year, months[mon], dayNum);
+        const monIdx = months[mon];
+        baseDate = new Date(resolveYearForMonth(monIdx), monIdx, dayNum);
       }
     }
   }

@@ -56,10 +56,10 @@ export async function handleEventsRequest(
         };
       }
     } else {
-      // Default: cover both this weekend and next weekend
-      const ranges = computeTwoWeekendRanges();
-      startDate = ranges.thisWeekend.saturday;
-      endDate = ranges.nextWeekend.sunday;
+      // Default: cover both upcoming weekends plus any adjacent NZ public holidays
+      const rangeInfo = computeTwoWeekendRanges();
+      startDate = rangeInfo.start;
+      endDate = rangeInfo.end;
     }
 
     // Limit and pagination

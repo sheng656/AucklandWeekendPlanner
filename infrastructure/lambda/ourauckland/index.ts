@@ -15,6 +15,7 @@ import {
 } from './scraper';
 import { loadAllStoredEvents, persistEventWithDedupe } from '../shared/dedupe';
 import { sleep, fetchWithRetry, computeTwoWeekendRanges } from '../shared/utils';
+import { getHolidayName } from '../shared/holidays';
 
 const ddbClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(ddbClient);
@@ -86,14 +87,15 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
     throw new Error('TABLE_NAME is required');
   }
 
-  const { thisWeekend, nextWeekend } = computeTwoWeekendRanges();
-  console.log(`OurAuckland Playwright ingest started for range ${thisWeekend.saturday} to ${nextWeekend.sunday}`);
+  const { ranges, dates, start, end } = computeTwoWeekendRanges();
+  const validDates = new Set(dates);
+  console.log(`OurAuckland Playwright ingest started for range ${start} to ${end}`);
 
   const allCandidates: (ReturnType<typeof extractListCandidates>[number] & { fallbackStartDate: string })[] = [];
   const pageFingerprints = new Set<string>();
   const existingRecords = await loadAllStoredEvents(docClient, tableName, {
-    start: thisWeekend.saturday,
-    end: nextWeekend.sunday
+    start,
+    end,
   });
 
   const isLocal = Boolean(!process.env.AWS_EXECUTION_ENV && !process.env.AWS_LAMBDA_FUNCTION_NAME);
@@ -133,12 +135,7 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
     // Give Turnstile / challenge scripts a few seconds to finish and set cookies
     await page.waitForTimeout(3500);
 
-    const weekendRanges = [
-      { start: thisWeekend.saturday, end: thisWeekend.sunday, label: 'this weekend' },
-      { start: nextWeekend.saturday, end: nextWeekend.sunday, label: 'next weekend' }
-    ];
-
-    for (const range of weekendRanges) {
+    for (const range of ranges) {
       console.log(`Paginating for ${range.label} (${range.start} to ${range.end})...`);
       for (let p = 1; p <= maxPages; p += 1) {
         let html = '';
@@ -280,16 +277,18 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
           continue;
         }
 
+        const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00+12:00`;
+        const eventDateKey = eventStart.slice(0, 10);
+        // Preserve Friday/Monday holiday events that weekday-only regex would otherwise skip
+        const isTargetHoliday = validDates.has(eventDateKey) && Boolean(getHolidayName(eventDateKey));
         const weekendHint = evaluateWeekendFromDateText(parsed.dateText || candidate.dateSnippet);
-        if (weekendHint === false) {
+        if (weekendHint === false && !isTargetHoliday) {
           skippedNotWeekend += 1;
           continue;
         }
         if (weekendHint === undefined) {
           warnings.push('weekend_unconfirmed_from_text');
         }
-
-        const eventStart = parsed.startAtIso || `${candidate.fallbackStartDate}T00:00:00+12:00`;
         const locationSummary = parsed.locationText || 'Auckland';
         const mappedRegion = mapToMacroRegion(locationSummary, parsed.wardTag);
         const isFree = estimateIsFree(parsed.costText);
@@ -331,8 +330,8 @@ export const handler = async (): Promise<{ statusCode: number; body: string }> =
     }
 
     const summary = {
-      startDate: thisWeekend.saturday,
-      endDate: nextWeekend.sunday,
+      startDate: start,
+      endDate: end,
       discoveredCandidates: allCandidates.length,
       processedDetails: dedupCandidates.length,
       stored,
