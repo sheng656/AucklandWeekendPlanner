@@ -22,3 +22,14 @@ test('protects persistent data resources from accidental stack deletion', () => 
 		},
 	});
 });
+
+test('configures all Lambda functions on Node.js 24 LTS runtime', () => {
+	const app = new cdk.App();
+	const stack = new InfrastructureStack(app, 'TestRuntimeStack');
+	const template = Template.fromStack(stack);
+
+	template.resourceCountIs('AWS::Lambda::Function', 4);
+	template.allResourcesProperties('AWS::Lambda::Function', {
+		Runtime: 'nodejs24.x',
+	});
+});

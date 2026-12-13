@@ -54,7 +54,7 @@ export class InfrastructureStack extends cdk.Stack {
     const cronLambda = new lambdaNodejs.NodejsFunction(this, 'PreWarmingCron', {
       entry: path.join(__dirname, '../lambda/cron/index.ts'),
       handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.minutes(15),
       memorySize: 512,
       environment: {
@@ -85,7 +85,7 @@ export class InfrastructureStack extends cdk.Stack {
     const ourAucklandLambda = new lambdaNodejs.NodejsFunction(this, 'OurAucklandSurfaceIngest', {
       entry: path.join(__dirname, '../lambda/ourauckland/index.ts'),
       handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.minutes(15),
       memorySize: 1536,
       bundling: {
@@ -117,7 +117,7 @@ export class InfrastructureStack extends cdk.Stack {
     const kidsLambda = new lambdaNodejs.NodejsFunction(this, 'AucklandKidsIngest', {
       entry: path.join(__dirname, '../lambda/auckland_kids/index.ts'),
       handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.minutes(15),
       memorySize: 512,
       environment: {
@@ -140,7 +140,7 @@ export class InfrastructureStack extends cdk.Stack {
     const apiLambda = new lambdaNodejs.NodejsFunction(this, 'ApiHandler', {
       entry: path.join(__dirname, '../lambda/api/index.ts'),
       handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.seconds(45),
       environment: {
         TABLE_NAME: dataTable.tableName,
