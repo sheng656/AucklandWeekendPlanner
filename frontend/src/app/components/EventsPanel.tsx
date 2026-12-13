@@ -170,20 +170,20 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           <div className="flex items-center gap-2">
             {/* Search Input */}
             <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 text-gray-400 dark:text-gray-500" size={14} />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" size={14} />
               <input
                 type="text"
                 placeholder="Search events..."
                 value={filters.keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 text-xs text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full pl-8 pr-8 py-2 rounded-xl border border-gray-200 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 text-base md:text-xs text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {filters.keyword && (
                 <button
                   type="button"
                   onClick={() => setKeyword("")}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   <X size={12} />
                 </button>
@@ -211,7 +211,10 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
 
           {/* Active Filter Chips scrollable row on mobile */}
           {activeFilterCount > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-[10px]">
+            <div
+              data-no-tab-swipe="true"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-[10px]"
+            >
               <span className="text-gray-400 dark:text-gray-500 shrink-0 font-medium">Active:</span>
               {filters.regions.map((r: Region) => (
                 <button

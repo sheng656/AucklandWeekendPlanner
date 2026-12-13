@@ -690,6 +690,11 @@ body {
     height: 70vh;
     border-radius: 1.25rem 1.25rem 0 0;
   }
+
+  /* 16px prevents iOS Safari auto-zoom on textarea focus */
+  .chat-input {
+    font-size: 1rem;
+  }
   
   .chat-button {
     bottom: 1rem;

@@ -10,8 +10,8 @@ import ChatAssistant from "./components/ChatAssistant";
 import AddToTimelineDropdown from "./components/AddToTimelineDropdown";
 import ConflictConfirmModal from "./components/ConflictConfirmModal";
 import ConfirmModal from "./components/ConfirmModal";
-import ScrollToTop from "./components/ScrollToTop";
 import { SOURCE_SITES } from "../lib/sourceUtils";
+import { shouldIgnoreSwipeStart, resolveTabSwipe } from "../lib/mobileSwipe";
 import { usePlanner } from "../lib/usePlanner";
 import { useEvents } from "../lib/useEvents";
 import { executeAgentCommand } from "../lib/commandExecutor";
@@ -41,9 +41,14 @@ export default function Home() {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (shouldIgnoreSwipeStart(touch.clientX, window.innerWidth, e.target)) {
+      touchStartRef.current = null;
+      return;
+    }
     touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
+      x: touch.clientX,
+      y: touch.clientY,
     };
   };
 
@@ -53,16 +58,9 @@ export default function Home() {
     const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
     touchStartRef.current = null;
 
-    // Minimum threshold of 45px and predominantly horizontal swipe
-    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-      const currentIndex = tabList.indexOf(activeTab);
-      if (deltaX < 0 && currentIndex < tabList.length - 1) {
-        // Swiped Left -> Move to Next Tab
-        setActiveTab(tabList[currentIndex + 1]);
-      } else if (deltaX > 0 && currentIndex > 0) {
-        // Swiped Right -> Move to Previous Tab
-        setActiveTab(tabList[currentIndex - 1]);
-      }
+    const nextTab = resolveTabSwipe(tabList, activeTab, deltaX, deltaY);
+    if (nextTab) {
+      setActiveTab(nextTab);
     }
   };
 
@@ -99,7 +97,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <main className="min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden mesh-bg font-sans flex flex-col pb-24 lg:pb-0">
+    <main className="h-dvh max-h-dvh overflow-hidden mesh-bg font-sans flex flex-col">
       {/* ===== HEADER ===== */}
       <motion.header
         initial={{ y: -40, opacity: 0 }}
@@ -148,23 +146,23 @@ export default function Home() {
 
       {/* ===== MOBILE LAYOUT (Tab panels with touch swipe support) ===== */}
       <div
-        className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-2.5"
+        className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-[calc(4.75rem+env(safe-area-inset-bottom))]"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         <div className="flex-1 min-h-0">
           {/* Panel 1: Events */}
-          <div className={activeTab === "events" ? "block h-[calc(100vh-135px)]" : "hidden"}>
+          <div className={activeTab === "events" ? "flex flex-col h-full min-h-0" : "hidden"}>
             <EventsPanel eventsState={events} plannerState={planner} />
           </div>
 
           {/* Panel 2: Planner */}
-          <div className={activeTab === "planner" ? "block h-[calc(100vh-135px)]" : "hidden"}>
+          <div className={activeTab === "planner" ? "flex flex-col h-full min-h-0" : "hidden"}>
             <TimelinePanel plannerState={planner} />
           </div>
 
           {/* Panel 3: Chat */}
-          <div className={activeTab === "chat" ? "block h-[calc(100vh-135px)]" : "hidden"}>
+          <div className={activeTab === "chat" ? "flex flex-col h-full min-h-0" : "hidden"}>
             <ChatAssistant
               itinerary={itinerary}
               selectedDates={selectedDates.map((d) => d.date)}
@@ -181,7 +179,7 @@ export default function Home() {
         <nav
           role="tablist"
           aria-label="Mobile sections"
-          className="fixed bottom-3 left-3 right-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl"
+          className="fixed left-3 right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl"
         >
           <button
             type="button"
@@ -322,8 +320,6 @@ export default function Home() {
           Event data is aggregated for informational purposes.
         </p>
       </footer>
-
-      <ScrollToTop />
     </main>
     </MotionConfig>
   );
