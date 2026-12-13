@@ -138,10 +138,10 @@ export default function WeatherWidget({ weather, error }: WeatherWidgetProps) {
                 </span>
                 <button
                   onClick={() => setExpanded(false)}
-                  className="p-1 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                  className="min-w-9 min-h-9 flex items-center justify-center rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors cursor-pointer"
                   aria-label="Close forecast"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -242,7 +242,7 @@ export default function WeatherWidget({ weather, error }: WeatherWidgetProps) {
             </div>
 
             {/* ================= MOBILE VIEW: Option B (Core Weekends Focus / Collapsible View) ================= */}
-            <div className="md:hidden max-w-[85vw] sm:max-w-[340px]">
+            <div className="md:hidden w-full">
               {!showAllDaysMobile ? (
                 /* Collapsed: 2x2 Grid of Core Weekends */
                 <div className="flex flex-col gap-2">
@@ -323,7 +323,7 @@ export default function WeatherWidget({ weather, error }: WeatherWidgetProps) {
               {/* Toggle Button for Mobile */}
               <button
                 onClick={() => setShowAllDaysMobile(!showAllDaysMobile)}
-                className="w-full text-center text-[10px] font-bold text-blue-500 hover:text-blue-600 mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                className="w-full min-h-9 text-center text-[11px] font-bold text-blue-500 hover:text-blue-600 mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-center gap-1 cursor-pointer transition-colors"
               >
                 {showAllDaysMobile ? (
                   <>

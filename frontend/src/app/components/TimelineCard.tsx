@@ -47,7 +47,7 @@ export default function TimelineCard({ activity, eventData, isSwapping, isRainyD
         <div className={`p-1.5 rounded-full transition-colors ${isSwapping ? "bg-blue-100 text-blue-600" : "bg-zinc-100 text-zinc-400 group-hover:bg-blue-100 group-hover:text-blue-500"}`}>
           <Plus className="w-5 h-5" />
         </div>
-        <div className={`grid transition-all duration-300 ease-in-out ${isSwapping ? "grid-rows-[1fr] opacity-100 mt-1" : "grid-rows-[0fr] opacity-0 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-hover:mt-1 group-focus-visible:grid-rows-[1fr] group-focus-visible:opacity-100 group-focus-visible:mt-1"}`}>
+        <div className={`grid transition-all duration-300 ease-in-out ${isSwapping ? "grid-rows-[1fr] opacity-100 mt-1" : "grid-rows-[1fr] opacity-100 mt-1 lg:grid-rows-[0fr] lg:opacity-0 lg:mt-0 lg:group-hover:grid-rows-[1fr] lg:group-hover:opacity-100 lg:group-hover:mt-1 lg:group-focus-visible:grid-rows-[1fr] lg:group-focus-visible:opacity-100 lg:group-focus-visible:mt-1"}`}>
           <span className={`overflow-hidden text-xs font-bold ${isSwapping ? "text-blue-600" : "text-zinc-500 group-hover:text-blue-600"}`}>
             Add an event here
           </span>
@@ -152,7 +152,7 @@ export default function TimelineCard({ activity, eventData, isSwapping, isRainyD
               <button
                 type="button"
                 onClick={onSwapClick}
-                className="font-bold text-amber-700 hover:underline shrink-0 cursor-pointer"
+                className="font-bold text-amber-700 hover:underline px-2 py-1 rounded-md hover:bg-amber-100/70 shrink-0 cursor-pointer"
               >
                 Swap
               </button>

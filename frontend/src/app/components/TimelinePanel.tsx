@@ -318,11 +318,11 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
 
       {/* Footer (Reset / Export actions, only when itinerary is active and not loading) */}
       {!isLoading && activePlan && (
-        <div className="p-4 border-t border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex items-center justify-between">
+        <div className="p-2.5 sm:p-4 border-t border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex flex-wrap items-center justify-between gap-2">
           {!isSharedView ? (
             <button
               onClick={handleReset}
-              className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl border border-gray-200 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300 text-[11px] font-bold transition-all cursor-pointer"
+              className="flex items-center gap-1.5 min-h-9 py-2 px-3 rounded-xl border border-gray-200 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300 text-xs sm:text-[11px] font-bold transition-all cursor-pointer"
             >
               <RotateCcw size={13} className="text-blue-500" />
               Start Over

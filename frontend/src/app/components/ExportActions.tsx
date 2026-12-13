@@ -283,14 +283,23 @@ export default function ExportActions({ plan }: ExportActionsProps) {
   };
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3">
       <button onClick={handleExportCalendar} className="export-button">
         {calendarDone ? (
           <Check className="w-4 h-4 text-emerald-500" />
         ) : (
           <CalendarPlus className="w-4 h-4 text-blue-500" />
         )}
-        <span>{calendarDone ? "Downloaded!" : "Add to Calendar"}</span>
+        <span>
+          {calendarDone ? (
+            "Downloaded!"
+          ) : (
+            <>
+              <span className="sm:hidden">Calendar</span>
+              <span className="hidden sm:inline">Add to Calendar</span>
+            </>
+          )}
+        </span>
       </button>
 
       <button onClick={handleShare} className="export-button">

@@ -102,6 +102,12 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
     setOpenDropdown(prev => (prev === name ? null : name));
   };
 
+  // Scrollable events list ref for resetting scroll on page navigation
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [currentPage]);
+
   // Close dropdowns on click outside (Desktop)
   const filtersRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -675,19 +681,21 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
       )}
 
       {/* Main Events Grid Area */}
-      <div className="flex-1 overflow-y-auto p-2.5 md:p-4 min-h-0 custom-scrollbar">
+      <div ref={listContainerRef} className="flex-1 overflow-y-auto p-2.5 md:p-4 min-h-0 custom-scrollbar">
         {isLoading ? (
           // Skeleton loader
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="h-60 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 p-3 flex flex-col justify-between animate-pulse">
-                <div className="w-full h-24 md:h-28 rounded-lg bg-gray-200 dark:bg-slate-800"></div>
-                <div className="space-y-2 py-2 flex-1">
-                  <div className="h-3 w-1/3 bg-gray-200 dark:bg-slate-800 rounded"></div>
-                  <div className="h-4 w-5/6 bg-gray-200 dark:bg-slate-800 rounded"></div>
-                  <div className="h-3 w-2/3 bg-gray-200 dark:bg-slate-800 rounded"></div>
+              <div key={i} className="sm:h-60 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 p-2.5 sm:p-3 flex flex-row sm:flex-col gap-2.5 sm:gap-0 justify-between animate-pulse">
+                <div className="w-28 sm:w-full h-24 md:h-28 shrink-0 rounded-lg bg-gray-200 dark:bg-slate-800"></div>
+                <div className="space-y-2 py-1 sm:py-2 flex-1 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="h-3 w-1/3 bg-gray-200 dark:bg-slate-800 rounded"></div>
+                    <div className="h-4 w-5/6 bg-gray-200 dark:bg-slate-800 rounded"></div>
+                    <div className="h-3 w-2/3 bg-gray-200 dark:bg-slate-800 rounded"></div>
+                  </div>
+                  <div className="h-7 w-full bg-gray-200 dark:bg-slate-800 rounded"></div>
                 </div>
-                <div className="h-7 w-full bg-gray-200 dark:bg-slate-800 rounded"></div>
               </div>
             ))}
           </div>
@@ -711,7 +719,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
             {paginatedEvents.map((event: EventData) => {
               const inTimeline = isEventInItinerary(event.id);
               const kidFriendly = isKidFriendly(event);
@@ -723,14 +731,14 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
               return (
                 <div
                   key={event.id}
-                  className={`group flex flex-col justify-between rounded-xl bg-white/70 dark:bg-slate-900/60 border transition-all duration-200 hover:shadow-md hover:scale-[1.01] ${
+                  className={`group flex flex-row sm:flex-col justify-between rounded-xl bg-white/70 dark:bg-slate-900/60 border transition-all duration-200 hover:shadow-md sm:hover:scale-[1.01] ${
                     inTimeline
                       ? "border-emerald-500/40 bg-emerald-50/15 dark:bg-emerald-950/10 shadow-sm"
                       : "border-gray-100 dark:border-white/5 shadow-sm"
                   }`}
                 >
                   {/* Event Media */}
-                  <div className="h-24 md:h-28 w-full relative overflow-hidden rounded-t-xl bg-gradient-to-br from-blue-500/10 to-purple-500/10 flex items-center justify-center">
+                  <div className="w-28 sm:w-full min-h-[112px] sm:h-28 shrink-0 relative overflow-hidden rounded-l-xl sm:rounded-l-none sm:rounded-t-xl bg-gradient-to-br from-blue-500/10 to-purple-500/10 flex items-center justify-center">
                     {(event.image_url || event.source_image_url) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -752,13 +760,13 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                       <Tag className="text-blue-500/30" size={24} />
                     )}
 
-                    {/* Source pill */}
-                    <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/40 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider">
+                    {/* Source pill (desktop/sm card overlay; footer shows source link on mobile) */}
+                    <div className="hidden sm:block absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/40 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider">
                       {getSourceShortLabel(event.source || "")}
                     </div>
 
                     {/* Free/Paid Badge */}
-                    <div className={`absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
+                    <div className={`absolute top-1.5 left-1.5 sm:left-auto sm:top-2 sm:right-2 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${
                       event.is_free ? "bg-emerald-500 text-white" : "bg-blue-500 text-white"
                     }`}>
                       {event.is_free ? "Free" : "Paid"}
@@ -766,7 +774,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                   </div>
 
                   {/* Body Content */}
-                  <div className="p-2.5 md:p-3 flex-1 flex flex-col justify-between">
+                  <div className="p-2.5 sm:p-3 flex-1 min-w-0 flex flex-col justify-between">
                     <div>
                       {/* Name with full title attribute for tooltip on hover */}
                       <h3
@@ -849,17 +857,18 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                         <button
                           type="button"
                           onClick={() => handleSelectEvent(event)}
-                          className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-500 hover:bg-blue-600 text-white transition-all cursor-pointer shadow-sm hover:scale-105"
+                          className="min-h-9 px-3 sm:px-0 sm:w-7 sm:h-7 rounded-full flex items-center justify-center gap-1 bg-blue-500 hover:bg-blue-600 text-white transition-all cursor-pointer shadow-sm sm:hover:scale-105"
                           title="Swap this event into your timeline"
                           aria-label={`Swap ${event.name} into timeline`}
                         >
                           <ArrowRightLeft size={13} />
+                          <span className="sm:hidden text-[11px] font-bold">Swap</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => handleManualAdd(event)}
-                          className={`h-7 px-2 rounded-full flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer hover:scale-105 ${
+                          className={`min-h-9 sm:min-h-0 sm:h-7 px-3 sm:px-2 rounded-full flex items-center gap-1 text-[11px] sm:text-[10px] font-semibold transition-all cursor-pointer sm:hover:scale-105 ${
                             inTimeline
                               ? "bg-emerald-500 text-white shadow-sm"
                               : "bg-gray-100 hover:bg-blue-500 hover:text-white dark:bg-white/10 dark:hover:bg-blue-600 text-gray-700 dark:text-gray-300"
@@ -870,12 +879,12 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                           {inTimeline ? (
                             <>
                               <Check size={12} />
-                              <span className="hidden sm:inline">Added</span>
+                              <span>Added</span>
                             </>
                           ) : (
                             <>
                               <Plus size={12} />
-                              <span className="hidden sm:inline">Add</span>
+                              <span>Add</span>
                             </>
                           )}
                         </button>

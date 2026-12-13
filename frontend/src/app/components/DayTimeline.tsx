@@ -83,31 +83,31 @@ export default function DayTimeline({
       className="day-timeline"
     >
       {/* Day header */}
-      <div className="day-timeline-header group">
-        <div className="flex items-center gap-3">
-          <h3 className="text-lg font-bold text-zinc-800">
+      <div className="day-timeline-header group gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <h3 className="text-base sm:text-lg font-bold text-zinc-800 truncate">
             {day.dayName}
-            <span className="text-zinc-400 font-normal ml-2 text-sm">{day.date}</span>
+            <span className="text-zinc-400 font-normal ml-2 text-xs sm:text-sm">{day.date}</span>
           </h3>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {weatherIcon && (
-            <div className="flex items-center gap-2">
-              <span className="text-xl leading-none">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="text-lg sm:text-xl leading-none">
                 {weatherEmoji(weatherIcon)}
               </span>
-              <span className="text-sm font-semibold text-zinc-600">{weatherTemp}</span>
+              <span className="text-xs sm:text-sm font-semibold text-zinc-600">{weatherTemp}</span>
             </div>
           )}
           {!readOnly && (
             <button
               type="button"
               onClick={() => onRemoveDayClick(dayIndex)}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
+              className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-all duration-200 min-w-9 min-h-9 flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-gray-400 hover:text-red-500 cursor-pointer"
               title="Remove this day"
               aria-label={`Remove ${day.dayName}`}
             >
-              <Trash2 size={14} />
+              <Trash2 size={15} />
             </button>
           )}
         </div>
