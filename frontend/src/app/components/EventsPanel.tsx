@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
   MapPin,
@@ -25,6 +25,7 @@ import { formatEventDateTime } from "../../lib/dateUtils";
 import { isKidFriendly, isLikelyOutdoor, isRainyForecast } from "../../lib/eventTags";
 import type { useEvents, CostFilter } from "../../lib/useEvents";
 import type { usePlanner } from "../../lib/usePlanner";
+import { useDialogA11y } from "../../lib/useDialogA11y";
 
 interface EventsPanelProps {
   eventsState: ReturnType<typeof useEvents>;
@@ -91,8 +92,11 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
   // Dropdown open states for Desktop
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
-  // Mobile Filter Drawer State
+  // Mobile Filter Drawer State & accessibility dialog lifecycle
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const mobileFilterSheetRef = useRef<HTMLDivElement>(null);
+  const closeMobileFilter = useCallback(() => setMobileFilterOpen(false), []);
+  useDialogA11y(mobileFilterOpen, closeMobileFilter, mobileFilterSheetRef);
 
   // Pagination edit states
   const [isEditingPage, setIsEditingPage] = useState(false);
@@ -487,10 +491,20 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           />
 
           {/* Bottom Sheet Card */}
-          <div className="relative bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-white/10 rounded-t-3xl shadow-2xl p-4 max-h-[80vh] flex flex-col z-10 animate-slide-up">
+          <div
+            ref={mobileFilterSheetRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-filter-title"
+            className="relative bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-white/10 rounded-t-3xl shadow-2xl p-4 pb-0 max-h-[85dvh] flex flex-col z-10 animate-slide-up focus:outline-none"
+          >
+            {/* Drag Handle */}
+            <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-white/20 mx-auto mb-3 shrink-0" />
+
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-white/10">
-              <div className="flex items-center gap-2 font-bold text-gray-800 dark:text-white text-sm">
+              <div id="mobile-filter-title" className="flex items-center gap-2 font-bold text-gray-800 dark:text-white text-sm">
                 <SlidersHorizontal size={16} className="text-blue-500" />
                 <span>Filter Events</span>
               </div>
@@ -505,9 +519,9 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                 )}
                 <button
                   type="button"
-                  onClick={() => setMobileFilterOpen(false)}
+                  onClick={closeMobileFilter}
                   aria-label="Close filters"
-                  className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="min-w-9 min-h-9 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   <X size={18} />
                 </button>
@@ -668,10 +682,10 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
             </div>
 
             {/* Bottom Sheet Footer */}
-            <div className="pt-3 border-t border-gray-100 dark:border-white/10">
+            <div className="pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-gray-100 dark:border-white/10">
               <button
-                onClick={() => setMobileFilterOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold text-xs shadow-md active:scale-[0.99] transition-transform"
+                onClick={closeMobileFilter}
+                className="w-full min-h-11 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold text-xs shadow-md active:scale-[0.99] transition-transform"
               >
                 Show {filteredEvents.length} Events
               </button>

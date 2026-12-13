@@ -26,6 +26,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Auckland Weekend Planner",
   description: "Plan your dopamine-fueled weekend in Auckland with AI.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "AKL Weekend",
+  },
 };
 
 export default function RootLayout({

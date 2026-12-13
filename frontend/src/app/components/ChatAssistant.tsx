@@ -16,6 +16,8 @@ interface ChatAssistantProps {
   /** When true, renders as an inline panel inside a container (AISidebar).
    *  When false (default), uses the floating-button + fixed-overlay behaviour. */
   embedded?: boolean;
+  /** Optional callback for mobile toast quick-jump to the Planner tab. */
+  onViewPlan?: () => void;
 }
 
 function createChatMessage(
@@ -38,6 +40,7 @@ export default function ChatAssistant({
   budget,
   onExecuteCommand,
   embedded = false,
+  onViewPlan,
 }: ChatAssistantProps) {
   // In embedded mode, the panel is always visible (no toggle)
   const [isOpen, setIsOpen] = useState(embedded ? true : false);
@@ -83,12 +86,12 @@ export default function ChatAssistant({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
-  // Focus input when panel opens
+  // Only auto-focus when opening the floating drawer so embedded panels don't trigger mobile keyboards on mount
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !embedded) {
       setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [isOpen]);
+  }, [isOpen, embedded]);
 
   // Keyboard accessibility: Escape to close chat drawer
   useEffect(() => {
@@ -578,6 +581,18 @@ export default function ChatAssistant({
               <Check size={18} />
             </div>
             <div className="command-notification-text">{notification}</div>
+            {onViewPlan && (
+              <button
+                type="button"
+                onClick={() => {
+                  onViewPlan();
+                  setNotification(null);
+                }}
+                className="ml-auto px-2.5 py-1 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                View Plan →
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

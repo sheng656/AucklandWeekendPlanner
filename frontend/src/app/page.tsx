@@ -170,6 +170,7 @@ export default function Home() {
               audience={audience}
               budget={budget}
               onExecuteCommand={handleExecuteCommand}
+              onViewPlan={() => setActiveTab("planner")}
               embedded
             />
           </div>
