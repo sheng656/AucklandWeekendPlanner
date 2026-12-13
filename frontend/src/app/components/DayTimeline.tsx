@@ -34,6 +34,7 @@ interface DayTimelineProps {
   dayIndex: number;
   weatherIcon?: string;
   weatherTemp?: string;
+  isRainyDay?: boolean;
   recommendedEvents: EventData[];
   swappingSlot: { dayIdx: number; slotIdx: number; actIdx: number } | null;
   onSwapClick: (dayIdx: number, slotIdx: number, actIdx: number) => void;
@@ -60,6 +61,7 @@ export default function DayTimeline({
   dayIndex,
   weatherIcon,
   weatherTemp,
+  isRainyDay,
   recommendedEvents,
   swappingSlot,
   onSwapClick,
@@ -152,6 +154,7 @@ export default function DayTimeline({
                       activity={activity}
                       eventData={eventData}
                       isSwapping={isSwapping}
+                      isRainyDay={isRainyDay}
                       onSwapClick={() => onSwapClick(dayIndex, slotIdx, actIdx)}
                       onRemoveClick={() => onRemoveClick(dayIndex, slotIdx, actIdx)}
                     />

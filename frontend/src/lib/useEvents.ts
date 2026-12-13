@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from "react";
-import type { EventData, Region } from "../types";
+import { useState, useEffect, useMemo, useCallback, useSyncExternalStore, useRef } from "react";
+import type { Audience, EventData, Region } from "../types";
 import { formatEventDateTime } from "./dateUtils";
+import { isKidFriendly } from "./eventTags";
 
 const ITEMS_PER_PAGE_MOBILE = 6;
 const ITEMS_PER_PAGE_DESKTOP = 12;
@@ -15,6 +16,7 @@ export interface EventFilters {
   dates: string[];
   times: string[];
   cost: CostFilter;
+  kidFriendly: boolean;
   keyword: string;
 }
 
@@ -31,9 +33,11 @@ export interface UseEventsReturn {
   setDates: (dates: string[]) => void;
   toggleTime: (time: string) => void;
   setCost: (cost: CostFilter) => void;
+  toggleKidFriendly: () => void;
+  setKidFriendly: (kidFriendly: boolean) => void;
   setKeyword: (keyword: string) => void;
   clearFilters: () => void;
-  syncFiltersFromPreferences: (dates: string[], regions: Region[]) => void;
+  syncFiltersFromPreferences: (dates: string[], regions: Region[], audience?: Audience) => void;
   activeFilterCount: number;
   currentPage: number;
   totalPages: number;
@@ -61,6 +65,7 @@ const DEFAULT_FILTERS: EventFilters = {
   dates: [],
   times: [],
   cost: "All",
+  kidFriendly: false,
   keyword: "",
 };
 
@@ -72,6 +77,7 @@ export function useEvents(): UseEventsReturn {
 
   const [filters, setFilters] = useState<EventFilters>(DEFAULT_FILTERS);
   const [currentPage, setCurrentPage] = useState(1);
+  const lastSyncedAudienceRef = useRef<Audience | undefined>(undefined);
 
   const isMobile = useIsMobile();
   const itemsPerPage = isMobile ? ITEMS_PER_PAGE_MOBILE : ITEMS_PER_PAGE_DESKTOP;
@@ -180,6 +186,9 @@ export function useEvents(): UseEventsReturn {
       if (filters.cost === "Free" && !e.is_free) return false;
       if (filters.cost === "Paid" && e.is_free) return false;
 
+      // Kid-friendly filter
+      if (filters.kidFriendly && !isKidFriendly(e)) return false;
+
       // Time of day filter (based on datetime_start hour)
       if (filters.times.length > 0 && e.datetime_start) {
         const parsed = formatEventDateTime(e.datetime_start);
@@ -218,6 +227,7 @@ export function useEvents(): UseEventsReturn {
     if (filters.dates.length > 0) count++;
     if (filters.times.length > 0) count++;
     if (filters.cost !== "All") count++;
+    if (filters.kidFriendly) count++;
     if (filters.keyword.trim()) count++;
     return count;
   }, [filters]);
@@ -275,6 +285,16 @@ export function useEvents(): UseEventsReturn {
     setFilters((f) => ({ ...f, cost }));
   }, []);
 
+  const toggleKidFriendly = useCallback(() => {
+    setCurrentPage(1);
+    setFilters((f) => ({ ...f, kidFriendly: !f.kidFriendly }));
+  }, []);
+
+  const setKidFriendly = useCallback((kidFriendly: boolean) => {
+    setCurrentPage(1);
+    setFilters((f) => ({ ...f, kidFriendly }));
+  }, []);
+
   const setKeyword = useCallback((keyword: string) => {
     setCurrentPage(1);
     setFilters((f) => ({ ...f, keyword }));
@@ -291,12 +311,18 @@ export function useEvents(): UseEventsReturn {
     setFetchTick((t) => t + 1);
   }, []);
 
-  const syncFiltersFromPreferences = useCallback((dates: string[], regions: Region[]) => {
+  const syncFiltersFromPreferences = useCallback((dates: string[], regions: Region[], audience?: Audience) => {
     setCurrentPage(1);
+    const audienceChanged = audience !== undefined && audience !== lastSyncedAudienceRef.current;
+    if (audience !== undefined) {
+      lastSyncedAudienceRef.current = audience;
+    }
     setFilters((f) => ({
       ...f,
       dates,
       regions,
+      // Only overwrite manual kid-friendly choice when the user changes audience preference
+      kidFriendly: audienceChanged ? audience === "Family" : f.kidFriendly,
     }));
   }, []);
 
@@ -313,6 +339,8 @@ export function useEvents(): UseEventsReturn {
     setDates,
     toggleTime,
     setCost,
+    toggleKidFriendly,
+    setKidFriendly,
     setKeyword,
     clearFilters,
     syncFiltersFromPreferences,

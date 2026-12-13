@@ -14,12 +14,15 @@ import {
   SlidersHorizontal,
   X,
   RotateCcw,
-  SearchX
+  SearchX,
+  Baby,
+  CloudRain
 } from "lucide-react";
-import type { EventData, Region, SelectedDate, DayPlan } from "../../types";
+import type { EventData, Region, SelectedDate, DayPlan, WeatherForecast } from "../../types";
 import { regionOptions } from "../../lib/constants";
 import { getSourceShortLabel, getSourceColor, getSourceHoverColor } from "../../lib/sourceUtils";
 import { formatEventDateTime } from "../../lib/dateUtils";
+import { isKidFriendly, isLikelyOutdoor, isRainyForecast } from "../../lib/eventTags";
 import type { useEvents, CostFilter } from "../../lib/useEvents";
 import type { usePlanner } from "../../lib/usePlanner";
 
@@ -41,6 +44,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
     setDates,
     toggleTime,
     setCost,
+    toggleKidFriendly,
     setKeyword,
     clearFilters,
     currentPage,
@@ -59,6 +63,8 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
     selectedDates,
     availableDates,
     region: preferenceRegions,
+    audience,
+    weatherForecast,
   } = plannerState;
 
   const allAvailableDates = [
@@ -69,8 +75,8 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
   // Auto-sync initial filters when preference changes
   useEffect(() => {
     const datesStr = selectedDates.map((d: SelectedDate) => d.date);
-    syncFiltersFromPreferences(datesStr, preferenceRegions);
-  }, [selectedDates, preferenceRegions, syncFiltersFromPreferences]);
+    syncFiltersFromPreferences(datesStr, preferenceRegions, audience);
+  }, [selectedDates, preferenceRegions, audience, syncFiltersFromPreferences]);
 
   // Auto-filter events when a timeline slot is selected for swapping
   useEffect(() => {
@@ -246,6 +252,17 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                   <X size={10} />
                 </button>
               )}
+              {filters.kidFriendly && (
+                <button
+                  type="button"
+                  onClick={toggleKidFriendly}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40 shrink-0"
+                >
+                  <Baby size={10} />
+                  <span>Kid-friendly</span>
+                  <X size={10} />
+                </button>
+              )}
               {filters.times.map((t: string) => (
                 <button
                   key={t}
@@ -411,11 +428,26 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
             </div>
           </div>
 
-          {/* Desktop Summary Bar (Count + Clear Filters) */}
+          {/* Desktop Summary Bar (Count + Kid-friendly Quick Toggle + Clear Filters) */}
           <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500 dark:text-gray-400">
-            <span>
-              Showing <strong className="text-gray-700 dark:text-gray-200">{filteredEvents.length}</strong> events
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span>
+                Showing <strong className="text-gray-700 dark:text-gray-200">{filteredEvents.length}</strong> events
+              </span>
+              <button
+                type="button"
+                onClick={toggleKidFriendly}
+                aria-pressed={filters.kidFriendly}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold transition-all cursor-pointer ${
+                  filters.kidFriendly
+                    ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                    : "bg-white/60 dark:bg-slate-900/60 border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300"
+                }`}
+              >
+                <Baby size={12} />
+                <span>Kid-friendly</span>
+              </button>
+            </div>
             {activeFilterCount > 0 && (
               <button
                 onClick={clearFilters}
@@ -468,6 +500,26 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
 
             {/* Scrollable Filters Content */}
             <div className="flex-1 overflow-y-auto py-3 space-y-4 text-xs">
+              {/* Kid-friendly Quick Filter */}
+              <div>
+                <label className="font-bold text-gray-700 dark:text-gray-300 mb-1.5 block">
+                  Audience
+                </label>
+                <button
+                  type="button"
+                  onClick={toggleKidFriendly}
+                  aria-pressed={filters.kidFriendly}
+                  className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border text-xs font-medium transition-all ${
+                    filters.kidFriendly
+                      ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                      : "bg-gray-50 dark:bg-slate-800/60 border-gray-200 dark:border-white/5 text-gray-700 dark:text-gray-300"
+                  }`}
+                >
+                  <Baby size={14} />
+                  <span>Kid-friendly events only</span>
+                </button>
+              </div>
+
               {/* Regions */}
               <div>
                 <label className="font-bold text-gray-700 dark:text-gray-300 mb-1.5 block">
@@ -647,6 +699,12 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
             {paginatedEvents.map((event: EventData) => {
               const inTimeline = isEventInItinerary(event.id);
+              const kidFriendly = isKidFriendly(event);
+              const eventParsed = formatEventDateTime(event.datetime_start);
+              const dayForecast = eventParsed.dateStr
+                ? weatherForecast.find((f: WeatherForecast) => f.date === eventParsed.dateStr)
+                : undefined;
+              const outdoorRainHint = isRainyForecast(dayForecast) && isLikelyOutdoor(event);
               return (
                 <div
                   key={event.id}
@@ -704,6 +762,23 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                           {event.name}
                         </a>
                       </h3>
+
+                      {(kidFriendly || outdoorRainHint) && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {kidFriendly && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40 text-[9px] font-semibold">
+                              <Baby size={10} />
+                              Kid-friendly
+                            </span>
+                          )}
+                          {outdoorRainHint && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/40 text-[9px] font-semibold">
+                              <CloudRain size={10} />
+                              Outdoor — check weather
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Info lines */}
                       <div className="mt-1.5 space-y-1">

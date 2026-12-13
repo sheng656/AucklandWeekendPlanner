@@ -8,6 +8,7 @@ import DayTimeline from "./DayTimeline";
 import ExportActions from "./ExportActions";
 import type { usePlanner } from "../../lib/usePlanner";
 import type { DayPlan, WeatherForecast } from "../../types";
+import { isRainyForecast } from "../../lib/eventTags";
 
 interface TimelinePanelProps {
   plannerState: ReturnType<typeof usePlanner>;
@@ -67,18 +68,23 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
     };
   }, [isLoading, loadingSteps.length]);
 
-  // Weather extraction helper
-  const getTimelineWeather = (dayName: string) => {
+  // Weather extraction helper: prefer exact ISO YYYY-MM-DD match, fall back to weekday name
+  const getTimelineWeather = (day: DayPlan) => {
+    const isIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(day.date || "");
     const target = weatherForecast.find((f: WeatherForecast) => {
-      const dow = new Date(f.date).getDay();
-      if (dayName === "Saturday") return dow === 6;
-      if (dayName === "Sunday") return dow === 0;
+      if (isIsoDate && f.date === day.date) return true;
+      if (!isIsoDate) {
+        const dow = new Date(`${f.date}T00:00:00`).getDay();
+        const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        return dayNames[dow] === day.dayName;
+      }
       return false;
     });
-    if (!target) return {};
+    if (!target) return { isRainy: false };
     return {
       icon: target.icon,
       temp: `${target.temp_min}–${target.temp_max}°C`,
+      isRainy: isRainyForecast(target),
     };
   };
 
@@ -267,7 +273,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
                   return da - db;
                 })
                 .map((day: DayPlan, idx: number) => {
-                  const w = getTimelineWeather(day.dayName);
+                  const w = getTimelineWeather(day);
                   return (
                     <DayTimeline
                       key={day.date || idx}
@@ -275,6 +281,7 @@ export default function TimelinePanel({ plannerState }: TimelinePanelProps) {
                       dayIndex={itinerary.indexOf(day)}
                       weatherIcon={w.icon}
                       weatherTemp={w.temp}
+                      isRainyDay={w.isRainy}
                       recommendedEvents={recommendedEvents}
                       swappingSlot={swappingSlot}
                       onSwapClick={handleSwapClick}

@@ -1,8 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { MapPin, Clock, DollarSign, ExternalLink, ArrowLeftRight, Trash2, Plus } from "lucide-react";
+import { MapPin, Clock, DollarSign, ExternalLink, ArrowLeftRight, Trash2, Plus, CloudRain } from "lucide-react";
 import { getSourceLabel, getSourceColor, getSourceHoverColor } from "../../lib/sourceUtils";
+import { isLikelyOutdoor } from "../../lib/eventTags";
 
 export interface Activity {
   title: string;
@@ -24,11 +25,12 @@ interface TimelineCardProps {
     source?: string;
   };
   isSwapping: boolean;
+  isRainyDay?: boolean;
   onSwapClick: () => void;
   onRemoveClick: () => void;
 }
 
-export default function TimelineCard({ activity, eventData, isSwapping, onSwapClick, onRemoveClick }: TimelineCardProps) {
+export default function TimelineCard({ activity, eventData, isSwapping, isRainyDay, onSwapClick, onRemoveClick }: TimelineCardProps) {
   // 1. Empty Placeholder State
   if (activity.isEmptyPlaceholder) {
     return (
@@ -59,6 +61,14 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
   const sourceLabel = getSourceLabel(eventData?.source);
   const sourceColor = getSourceColor(eventData?.source);
   const sourceHover = getSourceHoverColor(eventData?.source);
+  const showRainWarning = Boolean(
+    isRainyDay &&
+      isLikelyOutdoor({
+        name: activity.title,
+        description: activity.description,
+        location_summary: activity.location,
+      })
+  );
 
   return (
     <motion.div
@@ -128,6 +138,22 @@ export default function TimelineCard({ activity, eventData, isSwapping, onSwapCl
         <p className="text-xs text-zinc-600 leading-relaxed mt-1 line-clamp-2">
           {activity.description}
         </p>
+
+        {showRainWarning && (
+          <div className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px]">
+            <span className="inline-flex items-center gap-1 font-medium">
+              <CloudRain className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              Rain forecast — outdoor activity
+            </span>
+            <button
+              type="button"
+              onClick={onSwapClick}
+              className="font-bold text-amber-700 hover:underline shrink-0 cursor-pointer"
+            >
+              Swap
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 mt-2">
           {activity.time && (
