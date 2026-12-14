@@ -94,7 +94,7 @@ body {
 /* Custom utility for preference grid gap on mobile */
 @media (max-width: 640px) {
   .preference-grid {
-    gap: 0.75rem !important;
+    gap: 0.375rem !important;
   }
 }
 

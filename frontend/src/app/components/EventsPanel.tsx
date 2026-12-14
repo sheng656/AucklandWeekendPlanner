@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import {
   Search,
   MapPin,
@@ -16,16 +16,47 @@ import {
   RotateCcw,
   SearchX,
   Baby,
-  CloudRain
+  CloudRain,
+  LayoutList,
+  LayoutGrid
 } from "lucide-react";
 import type { EventData, Region, SelectedDate, DayPlan, WeatherForecast } from "../../types";
 import { regionOptions } from "../../lib/constants";
 import { getSourceShortLabel, getSourceColor, getSourceHoverColor } from "../../lib/sourceUtils";
 import { formatEventDateTime } from "../../lib/dateUtils";
 import { isKidFriendly, isLikelyOutdoor, isRainyForecast } from "../../lib/eventTags";
+import { shouldIgnoreSwipeStart, resolvePageSwipe } from "../../lib/mobileSwipe";
 import type { useEvents, CostFilter } from "../../lib/useEvents";
 import type { usePlanner } from "../../lib/usePlanner";
 import { useDialogA11y } from "../../lib/useDialogA11y";
+
+const MOBILE_VIEW_STORAGE_KEY = "akl_events_mobile_view";
+const MOBILE_VIEW_EVENT = "akl-events-mobile-view-change";
+let fallbackMobileView: "list" | "grid" = "list";
+
+function subscribeMobileView(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(MOBILE_VIEW_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(MOBILE_VIEW_EVENT, handler);
+  };
+}
+
+function getMobileViewSnapshot(): "list" | "grid" {
+  try {
+    const saved = window.localStorage.getItem(MOBILE_VIEW_STORAGE_KEY);
+    return saved === "grid" || saved === "list" ? saved : fallbackMobileView;
+  } catch {
+    return fallbackMobileView;
+  }
+}
+
+function getMobileViewServerSnapshot(): "list" | "grid" {
+  return "list";
+}
 
 interface EventsPanelProps {
   eventsState: ReturnType<typeof useEvents>;
@@ -102,15 +133,62 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
   const [isEditingPage, setIsEditingPage] = useState(false);
   const [pageInputStr, setPageInputStr] = useState<string>("");
 
+  // Mobile (< sm) 1-column list vs 2-column grid view preference, synced without SSR mismatch
+  const mobileViewMode = useSyncExternalStore(
+    subscribeMobileView,
+    getMobileViewSnapshot,
+    getMobileViewServerSnapshot
+  );
+
+  const toggleMobileViewMode = () => {
+    const next = mobileViewMode === "list" ? "grid" : "list";
+    fallbackMobileView = next;
+    try {
+      window.localStorage.setItem(MOBILE_VIEW_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage write errors in restricted mobile webviews
+    }
+    window.dispatchEvent(new Event(MOBILE_VIEW_EVENT));
+  };
+
   const toggleDropdown = (name: string) => {
     setOpenDropdown(prev => (prev === name ? null : name));
   };
 
-  // Scrollable events list ref for resetting scroll on page navigation
+  // Scrollable events list ref for resetting scroll on page navigation and swipe pagination
   const listContainerRef = useRef<HTMLDivElement>(null);
+  const listTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+
   useEffect(() => {
     listContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [currentPage]);
+
+  const handleListTouchStart = (e: React.TouchEvent) => {
+    if (totalPages <= 1) {
+      listTouchStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    if (shouldIgnoreSwipeStart(touch.clientX, window.innerWidth, e.target)) {
+      listTouchStartRef.current = null;
+      return;
+    }
+    listTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleListTouchEnd = (e: React.TouchEvent) => {
+    if (!listTouchStartRef.current) return;
+    const deltaX = e.changedTouches[0].clientX - listTouchStartRef.current.x;
+    const deltaY = e.changedTouches[0].clientY - listTouchStartRef.current.y;
+    listTouchStartRef.current = null;
+
+    const nextPage = resolvePageSwipe(currentPage, totalPages, deltaX, deltaY);
+    if (nextPage !== null) {
+      setCurrentPage(nextPage);
+    }
+  };
+
+  const isCompactGrid = mobileViewMode === "grid";
 
   // Close dropdowns on click outside (Desktop)
   const filtersRef = useRef<HTMLDivElement>(null);
@@ -200,10 +278,26 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
               )}
             </div>
 
+            {/* Mobile Layout Toggle Button (< sm only) */}
+            <button
+              type="button"
+              onClick={toggleMobileViewMode}
+              aria-pressed={isCompactGrid}
+              aria-label={isCompactGrid ? "Switch to 1-column list view" : "Switch to 2-column grid view"}
+              title={isCompactGrid ? "1-column list" : "2-column grid"}
+              className={`sm:hidden min-w-9 min-h-9 flex items-center justify-center rounded-xl border transition-all cursor-pointer shrink-0 ${
+                isCompactGrid
+                  ? "bg-blue-50 dark:bg-blue-500/20 border-blue-200 dark:border-blue-500/30 text-blue-600 dark:text-blue-300"
+                  : "bg-white/60 dark:bg-slate-900/60 border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-800"
+              }`}
+            >
+              {isCompactGrid ? <LayoutList size={15} /> : <LayoutGrid size={15} />}
+            </button>
+
             {/* Filter Drawer Trigger Button */}
             <button
               onClick={() => setMobileFilterOpen(true)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+              className={`min-h-9 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                 activeFilterCount > 0
                   ? "bg-blue-500 text-white border-blue-500 shadow-sm"
                   : "bg-white/60 dark:bg-slate-900/60 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-800"
@@ -695,13 +789,31 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
       )}
 
       {/* Main Events Grid Area */}
-      <div ref={listContainerRef} className="flex-1 overflow-y-auto p-2.5 md:p-4 min-h-0 custom-scrollbar">
+      <div
+        ref={listContainerRef}
+        onTouchStart={handleListTouchStart}
+        onTouchEnd={handleListTouchEnd}
+        className="flex-1 overflow-y-auto p-2.5 md:p-4 min-h-0 custom-scrollbar"
+      >
         {isLoading ? (
           // Skeleton loader
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
+          <div className={`grid ${isCompactGrid ? "grid-cols-2 gap-2" : "grid-cols-1 sm:grid-cols-2 gap-2.5"} lg:grid-cols-3 md:gap-3`}>
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="sm:h-60 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 p-2.5 sm:p-3 flex flex-row sm:flex-col gap-2.5 sm:gap-0 justify-between animate-pulse">
-                <div className="w-28 sm:w-full h-24 md:h-28 shrink-0 rounded-lg bg-gray-200 dark:bg-slate-800"></div>
+              <div
+                key={i}
+                className={`sm:h-60 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 justify-between animate-pulse ${
+                  isCompactGrid
+                    ? "p-2 sm:p-3 flex flex-col gap-0"
+                    : "p-2.5 sm:p-3 flex flex-row sm:flex-col gap-2.5 sm:gap-0"
+                }`}
+              >
+                <div
+                  className={
+                    isCompactGrid
+                      ? "w-full h-24 md:h-28 shrink-0 rounded-lg bg-gray-200 dark:bg-slate-800"
+                      : "w-28 sm:w-full h-24 md:h-28 shrink-0 rounded-lg bg-gray-200 dark:bg-slate-800"
+                  }
+                ></div>
                 <div className="space-y-2 py-1 sm:py-2 flex-1 flex flex-col justify-between">
                   <div className="space-y-2">
                     <div className="h-3 w-1/3 bg-gray-200 dark:bg-slate-800 rounded"></div>
@@ -733,7 +845,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-3">
+          <div className={`grid ${isCompactGrid ? "grid-cols-2 gap-2" : "grid-cols-1 sm:grid-cols-2 gap-2.5"} lg:grid-cols-3 md:gap-3`}>
             {paginatedEvents.map((event: EventData) => {
               const inTimeline = isEventInItinerary(event.id);
               const kidFriendly = isKidFriendly(event);
@@ -745,14 +857,22 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
               return (
                 <div
                   key={event.id}
-                  className={`group flex flex-row sm:flex-col justify-between rounded-xl bg-white/70 dark:bg-slate-900/60 border transition-all duration-200 hover:shadow-md sm:hover:scale-[1.01] ${
+                  className={`group flex justify-between rounded-xl bg-white/70 dark:bg-slate-900/60 border transition-all duration-200 hover:shadow-md sm:hover:scale-[1.01] ${
+                    isCompactGrid ? "flex-col" : "flex-row sm:flex-col"
+                  } ${
                     inTimeline
                       ? "border-emerald-500/40 bg-emerald-50/15 dark:bg-emerald-950/10 shadow-sm"
                       : "border-gray-100 dark:border-white/5 shadow-sm"
                   }`}
                 >
                   {/* Event Media */}
-                  <div className="w-28 sm:w-full min-h-[112px] sm:h-28 shrink-0 relative overflow-hidden rounded-l-xl sm:rounded-l-none sm:rounded-t-xl bg-gradient-to-br from-blue-500/10 to-purple-500/10 flex items-center justify-center">
+                  <div
+                    className={`shrink-0 relative overflow-hidden bg-gradient-to-br from-blue-500/10 to-purple-500/10 flex items-center justify-center ${
+                      isCompactGrid
+                        ? "w-full h-24 sm:h-28 rounded-t-xl"
+                        : "w-28 sm:w-full min-h-[112px] sm:h-28 rounded-l-xl sm:rounded-l-none sm:rounded-t-xl"
+                    }`}
+                  >
                     {(event.image_url || event.source_image_url) ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -788,7 +908,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                   </div>
 
                   {/* Body Content */}
-                  <div className="p-2.5 sm:p-3 flex-1 min-w-0 flex flex-col justify-between">
+                  <div className={`${isCompactGrid ? "p-2 sm:p-3" : "p-2.5 sm:p-3"} flex-1 min-w-0 flex flex-col justify-between`}>
                     <div>
                       {/* Name with full title attribute for tooltip on hover */}
                       <h3
@@ -805,13 +925,27 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                           {kidFriendly && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40 text-[9px] font-semibold">
                               <Baby size={10} />
-                              Kid-friendly
+                              {isCompactGrid ? (
+                                <>
+                                  <span className="sm:hidden">Kids</span>
+                                  <span className="hidden sm:inline">Kid-friendly</span>
+                                </>
+                              ) : (
+                                "Kid-friendly"
+                              )}
                             </span>
                           )}
                           {outdoorRainHint && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/40 text-[9px] font-semibold">
                               <CloudRain size={10} />
-                              Outdoor — check weather
+                              {isCompactGrid ? (
+                                <>
+                                  <span className="sm:hidden">Outdoor</span>
+                                  <span className="hidden sm:inline">Outdoor — check weather</span>
+                                </>
+                              ) : (
+                                "Outdoor — check weather"
+                              )}
                             </span>
                           )}
                         </div>
@@ -847,21 +981,21 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                     </div>
 
                     {/* Footer / Add Action */}
-                    <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-white/5 flex items-center justify-between">
+                    <div className={`${isCompactGrid ? "mt-2 pt-1.5" : "mt-2.5 pt-2"} border-t border-gray-100 dark:border-white/5 flex items-center justify-between gap-1`}>
                       {/* Left: Source link or label */}
                       {event.url ? (
                         <a
                           href={event.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`text-[10px] font-semibold flex items-center gap-1 transition-colors hover:underline ${getSourceColor(event.source)} ${getSourceHoverColor(event.source)}`}
+                          className={`min-w-0 truncate text-[10px] font-semibold flex items-center gap-1 transition-colors hover:underline ${getSourceColor(event.source)} ${getSourceHoverColor(event.source)}`}
                           title={`View on ${getSourceShortLabel(event.source)}`}
                         >
-                          <ExternalLink size={10} />
-                          {getSourceShortLabel(event.source)}
+                          <ExternalLink size={10} className="shrink-0" />
+                          <span className="truncate">{getSourceShortLabel(event.source)}</span>
                         </a>
                       ) : (
-                        <span className="text-[10px] text-gray-400 font-semibold">
+                        <span className="min-w-0 truncate text-[10px] text-gray-400 font-semibold">
                           {getSourceShortLabel(event.source)}
                         </span>
                       )}
@@ -871,18 +1005,18 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
                         <button
                           type="button"
                           onClick={() => handleSelectEvent(event)}
-                          className="min-h-9 px-3 sm:px-0 sm:w-7 sm:h-7 rounded-full flex items-center justify-center gap-1 bg-blue-500 hover:bg-blue-600 text-white transition-all cursor-pointer shadow-sm sm:hover:scale-105"
+                          className={`${isCompactGrid ? "min-h-8 px-2" : "min-h-9 px-3"} sm:min-h-0 sm:px-0 sm:w-7 sm:h-7 rounded-full flex items-center justify-center gap-1 bg-blue-500 hover:bg-blue-600 text-white transition-all cursor-pointer shadow-sm sm:hover:scale-105 shrink-0`}
                           title="Swap this event into your timeline"
                           aria-label={`Swap ${event.name} into timeline`}
                         >
                           <ArrowRightLeft size={13} />
-                          <span className="sm:hidden text-[11px] font-bold">Swap</span>
+                          <span className="sm:hidden text-[10px] font-bold">Swap</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => handleManualAdd(event)}
-                          className={`min-h-9 sm:min-h-0 sm:h-7 px-3 sm:px-2 rounded-full flex items-center gap-1 text-[11px] sm:text-[10px] font-semibold transition-all cursor-pointer sm:hover:scale-105 ${
+                          className={`${isCompactGrid ? "min-h-8 px-2 text-[10px]" : "min-h-9 px-3 text-[11px]"} sm:min-h-0 sm:h-7 sm:px-2 sm:text-[10px] rounded-full flex items-center gap-1 font-semibold transition-all cursor-pointer sm:hover:scale-105 shrink-0 ${
                             inTimeline
                               ? "bg-emerald-500 text-white shadow-sm"
                               : "bg-gray-100 hover:bg-blue-500 hover:text-white dark:bg-white/10 dark:hover:bg-blue-600 text-gray-700 dark:text-gray-300"
@@ -914,7 +1048,7 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
 
       {/* Pagination Row */}
       {totalPages > 1 && (
-        <div className="p-2.5 md:p-3 border-t border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex justify-between items-center text-xs shrink-0">
+        <div className="p-2 md:p-3 border-t border-gray-100 dark:border-white/5 bg-white/20 dark:bg-slate-900/20 flex justify-between items-center text-xs shrink-0">
           <button
             disabled={currentPage === 1}
             onClick={() => setCurrentPage(currentPage - 1)}
@@ -962,6 +1096,9 @@ export default function EventsPanel({ eventsState, plannerState }: EventsPanelPr
               </button>
             )}
             of {totalPages}
+            <span className="sm:hidden text-[9px] text-gray-400 dark:text-gray-500">
+              · Swipe
+            </span>
           </span>
           <button
             disabled={currentPage === totalPages}

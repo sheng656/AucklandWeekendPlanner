@@ -3,6 +3,7 @@ import {
   SWIPE_MIN_DISTANCE_PX,
   shouldIgnoreSwipeStart,
   resolveTabSwipe,
+  resolvePageSwipe,
 } from "../mobileSwipe";
 
 describe("mobileSwipe helpers", () => {
@@ -62,6 +63,29 @@ describe("mobileSwipe helpers", () => {
     it("rejects vertical or diagonal swipes that fail horizontal dominance ratio", () => {
       expect(resolveTabSwipe(tabs, "events", -70, 50)).toBeNull();
       expect(resolveTabSwipe(tabs, "planner", 64, 40)).toBeNull();
+    });
+  });
+
+  describe("resolvePageSwipe", () => {
+    it("advances to next page on left swipe and previous page on right swipe", () => {
+      expect(resolvePageSwipe(1, 5, -SWIPE_MIN_DISTANCE_PX, 10)).toBe(2);
+      expect(resolvePageSwipe(3, 5, -90, -15)).toBe(4);
+      expect(resolvePageSwipe(5, 5, SWIPE_MIN_DISTANCE_PX, 5)).toBe(4);
+      expect(resolvePageSwipe(2, 5, 85, 20)).toBe(1);
+    });
+
+    it("clamps at page boundaries and ignores single-page lists", () => {
+      expect(resolvePageSwipe(1, 5, 100, 0)).toBeNull();
+      expect(resolvePageSwipe(5, 5, -100, 0)).toBeNull();
+      expect(resolvePageSwipe(1, 1, -100, 0)).toBeNull();
+      expect(resolvePageSwipe(1, 0, -100, 0)).toBeNull();
+    });
+
+    it("rejects short or diagonal swipes", () => {
+      expect(resolvePageSwipe(2, 5, -(SWIPE_MIN_DISTANCE_PX - 1), 0)).toBeNull();
+      expect(resolvePageSwipe(2, 5, SWIPE_MIN_DISTANCE_PX - 1, 0)).toBeNull();
+      expect(resolvePageSwipe(2, 5, -70, 50)).toBeNull();
+      expect(resolvePageSwipe(2, 5, 64, 40)).toBeNull();
     });
   });
 });

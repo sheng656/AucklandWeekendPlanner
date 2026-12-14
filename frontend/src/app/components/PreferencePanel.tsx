@@ -21,6 +21,20 @@ interface PreferencePanelProps {
   onBuildManually?: () => void;
 }
 
+const MOBILE_REGION_LABELS: Record<Region, string> = {
+  "Central Auckland": "Central",
+  "East Auckland": "East",
+  "West Auckland": "West",
+  "South Auckland": "South",
+  "North Shore": "North Shore",
+  "Waiheke Island": "Waiheke",
+};
+
+const PREF_CARD_CLASS =
+  "bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-1.5 sm:p-2 md:p-2.5 shadow-sm hover:shadow-md transition-shadow";
+const PREF_LABEL_CLASS =
+  "flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1 md:mb-1.5";
+
 export default function PreferencePanel({
   audience, setAudience,
   budget, setBudget,
@@ -40,28 +54,28 @@ export default function PreferencePanel({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.97, y: -15 }}
       transition={spring}
-      className="p-2.5 md:p-3 flex flex-col relative overflow-hidden"
+      className="p-2 sm:p-2.5 md:p-3 flex flex-col relative overflow-hidden"
     >
       <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-blue-400 via-cyan-400 to-blue-600" />
 
-      <div className="mb-2 mt-0.5">
-        <h2 className="text-base font-bold flex items-center gap-2 text-zinc-800 dark:text-white">
+      <div className="mb-1.5 sm:mb-2 mt-0.5">
+        <h2 className="text-sm sm:text-base font-bold flex items-center gap-1.5 sm:gap-2 text-zinc-800 dark:text-white">
           <Sparkles className="w-4 h-4 text-blue-500" />
           Design Your Perfect Weekend
         </h2>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <p className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
           Set your preferences and let AI craft a personalized itinerary
           with real events.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 mb-2.5 preference-grid">
+      <div className="grid grid-cols-1 gap-1.5 sm:gap-2 mb-2 sm:mb-2.5 preference-grid">
         {/* Who */}
-        <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-2 md:p-2.5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1 md:mb-1.5">
+        <div className={PREF_CARD_CLASS}>
+          <div className={PREF_LABEL_CLASS}>
             <Users className="w-3.5 h-3.5 text-blue-500" /> Who&apos;s going?
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
             {audienceOptions.map((o) => (
               <button
                 key={o}
@@ -75,11 +89,11 @@ export default function PreferencePanel({
         </div>
 
         {/* Budget */}
-        <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-2 md:p-2.5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1 md:mb-1.5">
+        <div className={PREF_CARD_CLASS}>
+          <div className={PREF_LABEL_CLASS}>
             <Wallet className="w-3.5 h-3.5 text-blue-500" /> Budget Level
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
             {budgetOptions.map((o) => (
               <button
                 key={o}
@@ -93,11 +107,11 @@ export default function PreferencePanel({
         </div>
 
         {/* When — with weather hints */}
-        <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-2 md:p-2.5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1 md:mb-1.5">
+        <div className={PREF_CARD_CLASS}>
+          <div className={PREF_LABEL_CLASS}>
             <CalendarDays className="w-3.5 h-3.5 text-blue-500" /> When?
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1 sm:gap-1.5">
             {[...availableDates.thisWeekend, ...availableDates.nextWeekend].map((o) => {
               const isSelected = selectedDates.some((d) => d.date === o.date);
               const hint = getWeatherHint(weatherForecast, o.date);
@@ -109,23 +123,24 @@ export default function PreferencePanel({
                   className={isSelected ? choicePillActive : choicePill}
                 >
                   <div className="flex items-center gap-1 justify-center">
-                      <span className="text-[11px] font-semibold">{o.label}</span>
-                      <span className={`text-[8px] uppercase tracking-wider px-1 py-0.5 rounded font-bold ${
-                        isSelected ? "bg-white/20 text-white" : "bg-black/5 dark:bg-white/10 text-zinc-400 dark:text-zinc-500"
-                      }`}>
-                        {isThisWeekend ? "This Wknd" : "Next Wknd"}
-                      </span>
-                    </div>
-                    {o.holidayName && (
-                      <span className={`block text-[9px] font-semibold truncate mt-0.5 ${
-                        isSelected ? "text-amber-100" : "text-rose-600 dark:text-rose-400"
-                      }`}>
-                        🎉 {o.holidayName}
-                      </span>
-                    )}
-                    {hint && (
+                    <span className="text-[11px] font-semibold">{o.label}</span>
+                    <span className={`text-[8px] uppercase tracking-wider px-1 py-0.5 rounded font-bold ${
+                      isSelected ? "bg-white/20 text-white" : "bg-black/5 dark:bg-white/10 text-zinc-400 dark:text-zinc-500"
+                    }`}>
+                      <span className="sm:hidden">{isThisWeekend ? "This" : "Next"}</span>
+                      <span className="hidden sm:inline">{isThisWeekend ? "This Wknd" : "Next Wknd"}</span>
+                    </span>
+                  </div>
+                  {o.holidayName && (
+                    <span className={`block text-[9px] font-semibold truncate max-w-full mt-0.5 ${
+                      isSelected ? "text-amber-100" : "text-rose-600 dark:text-rose-400"
+                    }`}>
+                      🎉 {o.holidayName}
+                    </span>
+                  )}
+                  {hint && (
                     <span className="weather-hint mt-0.5">
-                      <span className="text-xs">{weatherEmoji(hint.icon)}</span>
+                      <span className="text-[11px] sm:text-xs">{weatherEmoji(hint.icon)}</span>
                       <span className="text-[9px] ml-0.5">{hint.temp}</span>
                     </span>
                   )}
@@ -136,18 +151,19 @@ export default function PreferencePanel({
         </div>
 
         {/* Where */}
-        <div className="bg-white/40 dark:bg-zinc-800/40 border border-white/60 dark:border-zinc-700/60 rounded-xl p-2 md:p-2.5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1 md:mb-1.5">
+        <div className={PREF_CARD_CLASS}>
+          <div className={PREF_LABEL_CLASS}>
             <Map className="w-3.5 h-3.5 text-blue-500" /> Where?
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
             {regionOptions.map((o) => (
               <button
                 key={o}
                 onClick={() => toggleRegion(o)}
                 className={region.includes(o) ? choicePillActive : choicePill}
               >
-                {o}
+                <span className="sm:hidden truncate max-w-full">{MOBILE_REGION_LABELS[o]}</span>
+                <span className="hidden sm:inline">{o}</span>
               </button>
             ))}
           </div>

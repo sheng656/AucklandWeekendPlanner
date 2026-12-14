@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { Compass, Calendar, CheckSquare, MessageCircle, ExternalLink } from "lucide-react";
 import WeatherWidget from "./components/WeatherWidget";
@@ -11,7 +11,6 @@ import AddToTimelineDropdown from "./components/AddToTimelineDropdown";
 import ConflictConfirmModal from "./components/ConflictConfirmModal";
 import ConfirmModal from "./components/ConfirmModal";
 import { SOURCE_SITES } from "../lib/sourceUtils";
-import { shouldIgnoreSwipeStart, resolveTabSwipe } from "../lib/mobileSwipe";
 import { usePlanner } from "../lib/usePlanner";
 import { useEvents } from "../lib/useEvents";
 import { executeAgentCommand } from "../lib/commandExecutor";
@@ -36,33 +35,19 @@ export default function Home() {
   const events = useEvents();
   const [activeTab, setActiveTab] = useState<"events" | "planner" | "chat">("events");
 
-  // Mobile swipe gesture navigation across tabs
-  const tabList: ("events" | "planner" | "chat")[] = ["events", "planner", "chat"];
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    if (shouldIgnoreSwipeStart(touch.clientX, window.innerWidth, e.target)) {
-      touchStartRef.current = null;
-      return;
-    }
-    touchStartRef.current = {
-      x: touch.clientX,
-      y: touch.clientY,
-    };
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartRef.current) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartRef.current.x;
-    const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
-    touchStartRef.current = null;
-
-    const nextTab = resolveTabSwipe(tabList, activeTab, deltaX, deltaY);
-    if (nextTab) {
-      setActiveTab(nextTab);
-    }
-  };
+  const activePlan = planner.sharedItinerary ?? itinerary;
+  const plannerActivityCount = activePlan
+    ? activePlan.reduce(
+        (total: number, day: DayPlan) =>
+          total +
+          day.timeSlots.reduce(
+            (sTot: number, s: TimeSlot) =>
+              sTot + s.activities.filter((a: Activity) => !a.isEmptyPlaceholder).length,
+            0
+          ),
+        0
+      )
+    : 0;
 
   // Switch to events tab on mobile if user clicks placeholder to swap/add
   const [prevSwappingSlot, setPrevSwappingSlot] = useState(planner.swappingSlot);
@@ -102,18 +87,85 @@ export default function Home() {
       <motion.header
         initial={{ y: -40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="flex justify-between items-center glass-panel m-2 md:mx-6 md:my-2 p-2.5 md:py-2 md:px-4 shrink-0 sticky top-2 z-30"
+        className="flex justify-between items-center gap-1.5 sm:gap-2 glass-panel m-2 md:mx-6 md:my-2 p-2 md:py-2 md:px-4 shrink-0 sticky top-2 z-30"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-md shrink-0">
             <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
           </div>
-          <h1 className="text-base sm:text-lg md:text-xl font-extrabold bg-gradient-to-r from-blue-500 to-cyan-400 bg-clip-text text-transparent leading-tight tracking-tighter">
+          {/* Collapse long title into logo on mobile so top segmented nav fits in one compact row */}
+          <h1 className="sr-only lg:not-sr-only text-base sm:text-lg md:text-xl font-extrabold bg-gradient-to-r from-blue-500 to-cyan-400 bg-clip-text text-transparent leading-tight tracking-tighter">
             Auckland Weekend Planner
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Compact Mobile Top Segmented Nav (< lg) */}
+        <nav
+          role="tablist"
+          aria-label="Mobile sections"
+          className="lg:hidden flex-1 min-w-0 max-w-xs mx-auto flex items-center gap-0.5 p-0.5 rounded-xl bg-white/60 dark:bg-slate-800/70 border border-white/60 dark:border-white/10 shadow-inner"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "events"}
+            onClick={() => setActiveTab("events")}
+            className={`relative flex-1 min-w-0 min-h-8 py-1 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all duration-200 ${
+              activeTab === "events"
+                ? "bg-blue-500 text-white shadow-sm"
+                : "text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5"
+            }`}
+          >
+            <Calendar size={13} className="shrink-0" />
+            <span className="truncate">Events</span>
+            {planner.swappingSlot && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-ping shrink-0" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "planner"}
+            onClick={() => setActiveTab("planner")}
+            className={`relative flex-1 min-w-0 min-h-8 py-1 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all duration-200 ${
+              activeTab === "planner"
+                ? "bg-blue-500 text-white shadow-sm"
+                : "text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5"
+            }`}
+          >
+            <CheckSquare size={13} className="shrink-0" />
+            <span className="truncate">Planner</span>
+            {activePlan && (
+              <span
+                className={`min-w-3.5 h-3.5 px-1 rounded-full text-[9px] font-bold flex items-center justify-center leading-none shrink-0 ${
+                  activeTab === "planner"
+                    ? "bg-white/25 text-white"
+                    : "bg-blue-600 text-white"
+                }`}
+              >
+                {plannerActivityCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "chat"}
+            onClick={() => setActiveTab("chat")}
+            className={`flex-1 min-w-0 min-h-8 py-1 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all duration-200 ${
+              activeTab === "chat"
+                ? "bg-blue-500 text-white shadow-sm"
+                : "text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5"
+            }`}
+          >
+            <MessageCircle size={13} className="shrink-0" />
+            <span className="truncate">Chat</span>
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
           <WeatherWidget weather={planner.weatherData} />
         </div>
       </motion.header>
@@ -144,12 +196,8 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ===== MOBILE LAYOUT (Tab panels with touch swipe support) ===== */}
-      <div
-        className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-[calc(4.75rem+env(safe-area-inset-bottom))]"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
+      {/* ===== MOBILE LAYOUT (Top-tab controlled panels; horizontal swipe freed for Events pagination) ===== */}
+      <div className="lg:hidden flex-1 flex flex-col min-h-0 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="flex-1 min-h-0">
           {/* Panel 1: Events */}
           <div className={activeTab === "events" ? "flex flex-col h-full min-h-0" : "hidden"}>
@@ -175,68 +223,6 @@ export default function Home() {
             />
           </div>
         </div>
-
-        {/* Floating Mobile Tab Bar */}
-        <nav
-          role="tablist"
-          aria-label="Mobile sections"
-          className="fixed left-3 right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-gray-100 dark:border-white/10 p-1.5 flex justify-between items-center z-40 shadow-2xl rounded-2xl"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "events"}
-            onClick={() => setActiveTab("events")}
-            className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
-              activeTab === "events"
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
-            }`}
-          >
-            {planner.swappingSlot && (
-              <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-blue-500 animate-ping" />
-            )}
-            <Calendar size={18} className={`transition-all duration-300 ${activeTab === "events" ? "scale-110" : ""}`} />
-            <span>Events</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "planner"}
-            onClick={() => setActiveTab("planner")}
-            className={`relative flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
-              activeTab === "planner"
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
-            }`}
-          >
-            {(planner.sharedItinerary ?? itinerary) && (
-              <span className="absolute top-1 right-2.5 min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
-                {(planner.sharedItinerary ?? itinerary)!.reduce((total: number, day: DayPlan) =>
-                  total + day.timeSlots.reduce((sTot: number, s: TimeSlot) =>
-                    sTot + s.activities.filter((a: Activity) => !a.isEmptyPlaceholder).length, 0), 0)}
-              </span>
-            )}
-            <CheckSquare size={18} className={`transition-all duration-300 ${activeTab === "planner" ? "scale-110" : ""}`} />
-            <span>Planner</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "chat"}
-            onClick={() => setActiveTab("chat")}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer transition-all duration-300 ${
-              activeTab === "chat"
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5"
-            }`}
-          >
-            <MessageCircle size={18} className={`transition-all duration-300 ${activeTab === "chat" ? "scale-110" : ""}`} />
-            <span>Chat</span>
-          </button>
-        </nav>
       </div>
 
       {/* ===== OVERLAYS (Confirm Modals / Popups) ===== */}

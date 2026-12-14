@@ -24,6 +24,19 @@ export function shouldIgnoreSwipeStart(
   return false;
 }
 
+function resolveSwipeStep(deltaX: number, deltaY: number): -1 | 0 | 1 {
+  if (Math.abs(deltaX) < SWIPE_MIN_DISTANCE_PX) {
+    return 0;
+  }
+
+  if (Math.abs(deltaX) <= Math.abs(deltaY) * SWIPE_HORIZONTAL_RATIO) {
+    return 0;
+  }
+
+  // Left swipe advances forward (+1); right swipe goes back (-1).
+  return deltaX < 0 ? 1 : -1;
+}
+
 /**
  * Resolve horizontal swipe gestures into an adjacent tab target when the gesture
  * exceeds the distance and horizontal-dominance thresholds.
@@ -34,11 +47,8 @@ export function resolveTabSwipe<T extends string>(
   deltaX: number,
   deltaY: number
 ): T | null {
-  if (Math.abs(deltaX) < SWIPE_MIN_DISTANCE_PX) {
-    return null;
-  }
-
-  if (Math.abs(deltaX) <= Math.abs(deltaY) * SWIPE_HORIZONTAL_RATIO) {
+  const step = resolveSwipeStep(deltaX, deltaY);
+  if (step === 0) {
     return null;
   }
 
@@ -47,13 +57,29 @@ export function resolveTabSwipe<T extends string>(
     return null;
   }
 
-  if (deltaX < 0 && currentIndex < tabs.length - 1) {
-    return tabs[currentIndex + 1];
+  const nextIndex = currentIndex + step;
+  return nextIndex >= 0 && nextIndex < tabs.length ? tabs[nextIndex] : null;
+}
+
+/**
+ * Resolve horizontal swipe gestures into an adjacent page number (1-indexed),
+ * returning null when already at the first/last page or when only one page exists.
+ */
+export function resolvePageSwipe(
+  currentPage: number,
+  totalPages: number,
+  deltaX: number,
+  deltaY: number
+): number | null {
+  if (totalPages <= 1) {
+    return null;
   }
 
-  if (deltaX > 0 && currentIndex > 0) {
-    return tabs[currentIndex - 1];
+  const step = resolveSwipeStep(deltaX, deltaY);
+  if (step === 0) {
+    return null;
   }
 
-  return null;
+  const nextPage = currentPage + step;
+  return nextPage >= 1 && nextPage <= totalPages ? nextPage : null;
 }
